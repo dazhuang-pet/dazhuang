@@ -51,48 +51,65 @@ function fitLabel(c, text, maxW, maxFont = 12, minFont = 9) {
 function drawRing(s, t) {
   const [cx, cy] = toLocal(s.cx, s.cy);
   const R = s.r || 112;
-  const u = R / 112; // 半径已按目标显示器 scale 放大，字号/偏移同步（M11）
-  const r0 = R * 0.44;
+  const u = R / 112;
+  const r0 = R * 0.42;
   const items = Array.isArray(s.items) ? s.items : [];
   const n = items.length;
-  const appear = Math.min(1, (t - s.t0) / 140);
-  const k = 0.6 + 0.4 * appear;
+  const appear = Math.min(1, (t - s.t0) / 170);
+  const ease = 1 - Math.pow(1 - appear, 3);
+  const k = 0.78 + 0.22 * ease;
   ctx.save();
   ctx.translate(cx, cy);
   ctx.scale(k, k);
-  ctx.globalAlpha = 0.35 + 0.65 * appear;
+  ctx.globalAlpha = ease;
 
+  // 外圈柔和投影 + 深色玻璃渐变底盘
+  ctx.save();
+  ctx.shadowColor = 'rgba(8, 15, 32, 0.55)';
+  ctx.shadowBlur = 22 * u;
+  ctx.shadowOffsetY = 6 * u;
   ctx.beginPath();
   ctx.arc(0, 0, R, 0, Math.PI * 2);
   ctx.arc(0, 0, r0, 0, Math.PI * 2, true);
-  ctx.fillStyle = 'rgba(28,36,54,0.80)';
+  const baseGrad = ctx.createRadialGradient(0, -R * 0.35, r0 * 0.4, 0, 0, R);
+  baseGrad.addColorStop(0, 'rgba(38, 49, 74, 0.90)');
+  baseGrad.addColorStop(1, 'rgba(17, 24, 39, 0.92)');
+  ctx.fillStyle = baseGrad;
   ctx.fill('evenodd');
-  ctx.lineWidth = 1.5 * u;
-  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-  ctx.stroke();
+  ctx.restore();
 
+  // 扇区高光、分隔线与文字
   if (n > 0) {
     const step = (Math.PI * 2) / n;
     for (let i = 0; i < n; i++) {
       const a0 = -Math.PI / 2 + i * step;
       const a1 = a0 + step;
-      if (s.active === i) {
+      const isAct = s.active === i;
+      if (isAct) {
+        ctx.save();
         ctx.beginPath();
-        ctx.arc(0, 0, R, a0 + 0.02, a1 - 0.02);
-        ctx.arc(0, 0, r0, a1 - 0.02, a0 + 0.02, true);
+        ctx.arc(0, 0, R - 1.5 * u, a0 + 0.018, a1 - 0.018);
+        ctx.arc(0, 0, r0 + 1.5 * u, a1 - 0.018, a0 + 0.018, true);
         ctx.closePath();
-        ctx.fillStyle = 'rgba(86,160,255,0.88)';
+        const hi = ctx.createRadialGradient(0, 0, r0, 0, 0, R);
+        hi.addColorStop(0, 'rgba(37, 99, 235, 0.92)');
+        hi.addColorStop(1, 'rgba(56, 189, 248, 0.96)');
+        ctx.fillStyle = hi;
         ctx.fill();
+        ctx.lineWidth = 1.6 * u;
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
+        ctx.stroke();
+        ctx.restore();
       }
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a0) * r0, Math.sin(a0) * r0);
-      ctx.lineTo(Math.cos(a0) * R, Math.sin(a0) * R);
-      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.moveTo(Math.cos(a0) * (r0 + 2 * u), Math.sin(a0) * (r0 + 2 * u));
+      ctx.lineTo(Math.cos(a0) * (R - 2 * u), Math.sin(a0) * (R - 2 * u));
+      ctx.lineWidth = 1 * u;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.11)';
       ctx.stroke();
       const am = a0 + step / 2;
       const rm = (R + r0) / 2;
       const it = items[i];
-      // 每个扇区单独裁剪：名字再长也只会在自己这一格内换字/省略，不会糊到隔壁
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(Math.cos(a0) * r0, Math.sin(a0) * r0);
@@ -103,27 +120,53 @@ function drawRing(s, t) {
       ctx.clip();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#fff';
-      ctx.font = `600 ${20 * u}px ${FONT}`;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+      ctx.shadowBlur = 4 * u;
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = `600 ${19 * u}px ${FONT}`;
       ctx.fillText(KIND_ICON[it.kind] || '📄', Math.cos(am) * rm, Math.sin(am) * rm - 9 * u);
-      // 扇区可用宽度：该半径处的弦长（留一点内边距；单项时限制最大步角防 sin(π)=0）
       const chord = Math.max(26 * u, 2 * rm * Math.sin(Math.min(step, Math.PI) / 2) - 10 * u);
-      const fitted = fitLabel(ctx, it.label, Math.min(chord, 84 * u), 12 * u, 9 * u);
-      ctx.fillStyle = it.kind === 'add' ? 'rgba(206,228,255,0.96)' : '#fff';
-      ctx.fillText(fitted.str, Math.cos(am) * rm, Math.sin(am) * rm + 13 * u);
+      const fitted = fitLabel(ctx, it.label, Math.min(chord, 84 * u), 11.5 * u, 8.5 * u);
+      ctx.fillStyle = isAct ? '#ffffff' : (it.kind === 'add' ? 'rgba(186, 230, 253, 0.96)' : 'rgba(241, 245, 249, 0.95)');
+      ctx.fillText(fitted.str, Math.cos(am) * rm, Math.sin(am) * rm + 12.5 * u);
       ctx.restore();
     }
   }
 
+  // 外缘 / 内缘细高光环
   ctx.beginPath();
-  ctx.arc(0, 0, r0 - 2, 0, Math.PI * 2);
-  ctx.fillStyle = s.active === -2 ? 'rgba(86,160,255,0.9)' : 'rgba(255,255,255,0.14)';
+  ctx.arc(0, 0, R, 0, Math.PI * 2);
+  ctx.lineWidth = 1.6 * u;
+  ctx.strokeStyle = 'rgba(148, 210, 255, 0.36)';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, r0, 0, Math.PI * 2);
+  ctx.lineWidth = 1.2 * u;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.stroke();
+
+  // 中心设置圆钮
+  const hubR = r0 - 4 * u;
+  ctx.beginPath();
+  ctx.arc(0, 0, hubR, 0, Math.PI * 2);
+  if (s.active === -2) {
+    const hg = ctx.createRadialGradient(0, -hubR * 0.2, 2, 0, 0, hubR);
+    hg.addColorStop(0, 'rgba(56, 189, 248, 0.98)');
+    hg.addColorStop(1, 'rgba(37, 99, 235, 0.94)');
+    ctx.fillStyle = hg;
+  } else {
+    ctx.fillStyle = 'rgba(25, 34, 52, 0.94)';
+  }
   ctx.fill();
-  ctx.fillStyle = '#fff';
+  ctx.lineWidth = 1.4 * u;
+  ctx.strokeStyle = s.active === -2 ? 'rgba(224, 242, 254, 0.9)' : 'rgba(148, 210, 255, 0.28)';
+  ctx.stroke();
+  ctx.fillStyle = '#f8fafc';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `600 ${14 * u}px ${FONT}`;
-  ctx.fillText('设置', 0, 0);
+  ctx.font = `600 ${13 * u}px ${FONT}`;
+  ctx.fillText('设置', 0, 1 * u);
   ctx.restore();
 }
 
@@ -249,7 +292,7 @@ function frame() {
   }
   if (scenes.ring) drawRing(scenes.ring, t);
   // 圆环入场展开后处于静止态时不空转 rAF；有鼠标/指令变化时再由 apply() 触发单帧重绘
-  const ringAnimating = !!(scenes.ring && (t - scenes.ring.t0 < 160));
+  const ringAnimating = !!(scenes.ring && (t - scenes.ring.t0 < 200));
   const fxAnimating = !!(scenes.fx && !(scenes.fx.keep && scenes.fx.ballDone));
   if (ringAnimating || fxAnimating) scheduleFrame();
 }

@@ -136,6 +136,7 @@ export class Engine {
     this.ps = DEFAULT_SCALE;
     this.scaleCache = new Map();
     this.hip = HIP_RATIO;
+    this._origCanvas = null;
     this.charSpec = BUILTIN_DAZHUANG;
     this.charId = BUILTIN_DAZHUANG.id;
     this.variantId = DEFAULT_SKIN;
@@ -276,12 +277,12 @@ export class Engine {
     } : null;
 
     const canvasCfg = charSpec.canvas || POSE_CANVAS;
-    const CW = Math.max(64, Number(canvasCfg.width) || POSE_CANVAS.W);
-    const CH = Math.max(64, Number(canvasCfg.height) || POSE_CANVAS.H);
-    const anchorX = Number.isFinite(Number(canvasCfg.anchorX)) ? Number(canvasCfg.anchorX) : Math.round(CW * 0.5);
-    const anchorY = Number.isFinite(Number(canvasCfg.anchorY)) ? Number(canvasCfg.anchorY) : Math.round(CH * 0.8);
-    const headTopY = Number.isFinite(Number(canvasCfg.headTopY)) ? Number(canvasCfg.headTopY) : Math.round(CH * 0.14);
-    const feetY = Number.isFinite(Number(canvasCfg.feetY)) ? Number(canvasCfg.feetY) : Math.round(CH * 0.9);
+    let CW = Math.max(64, Number(canvasCfg.width) || POSE_CANVAS.W);
+    let CH = Math.max(64, Number(canvasCfg.height) || POSE_CANVAS.H);
+    let anchorX = Number.isFinite(Number(canvasCfg.anchorX)) ? Number(canvasCfg.anchorX) : Math.round(CW * 0.5);
+    let anchorY = Number.isFinite(Number(canvasCfg.anchorY)) ? Number(canvasCfg.anchorY) : Math.round(CH * 0.8);
+    let headTopY = Number.isFinite(Number(canvasCfg.headTopY)) ? Number(canvasCfg.headTopY) : Math.round(CH * 0.14);
+    let feetY = Number.isFinite(Number(canvasCfg.feetY)) ? Number(canvasCfg.feetY) : Math.round(CH * 0.9);
     const staticOnly = !!charSpec.builtin;
 
     const missingFrames = [];
@@ -457,6 +458,7 @@ export class Engine {
     this.anchorY = anchorY;
     this.headTopY = headTopY;
     this.feetY = feetY;
+    this._origCanvas = null;
     this.hip = clamp(anchorY / CH, 0.3, 0.9);
     this.sprites = new Map();
     this.closed = new Map();
@@ -518,6 +520,57 @@ export class Engine {
       // 防止任意动作替换为 2K/4K 高清图或被侧卧宽图（640）拉大全局基准、把听歌音符/打字气泡推离角色
       rawCW = 472;
       rawCH = 525;
+    } else {
+      // 自定义角色（含旧版 600×600 画布附带基础动作的角色）：若任意动作缩放/旋转后超出画布，自动安全补边防止裁切
+      let minX = 0, minY = 0, maxX = CW, maxY = CH;
+      for (const item of resolvedItems) {
+        for (const rf of item.resolvedFrames) {
+          const { iw, ih, s, ax, ay, rot, flipX, flipY } = rf;
+          const rad = rot * Math.PI / 180;
+          const cosA = Math.cos(rad), sinA = Math.sin(rad);
+          const fx = (flipX ? -1 : 1) * s, fy = (flipY ? -1 : 1) * s;
+          for (const [cx0, cy0] of [[0, 0], [iw, 0], [0, ih], [iw, ih]]) {
+            const px = (cx0 - ax) * fx, py = (cy0 - ay) * fy;
+            const gx = anchorX + px * cosA - py * sinA;
+            const gy = anchorY + px * sinA + py * cosA;
+            if (gx < minX) minX = gx;
+            if (gy < minY) minY = gy;
+            if (gx > maxX) maxX = gx;
+            if (gy > maxY) maxY = gy;
+          }
+        }
+      }
+      const MAX_EXTRA_PAD = 360;
+      const padL = Math.min(MAX_EXTRA_PAD, Math.ceil(Math.max(0, -minX)));
+      const padT = Math.min(MAX_EXTRA_PAD, Math.ceil(Math.max(0, -minY)));
+      const padR = Math.min(MAX_EXTRA_PAD, Math.ceil(Math.max(0, maxX - CW)));
+      const padB = Math.min(MAX_EXTRA_PAD, Math.ceil(Math.max(0, maxY - CH)));
+      if (padL || padT || padR || padB) {
+        const origCW = CW;
+        const origCH = CH;
+        const origAnchorY = anchorY;
+        CW += padL + padR;
+        CH += padT + padB;
+        anchorX += padL;
+        anchorY += padT;
+        headTopY += padT;
+        feetY += padT;
+        this.CW = CW;
+        this.CH = CH;
+        this.anchorX = anchorX;
+        this.anchorY = anchorY;
+        this.headTopY = headTopY;
+        this.feetY = feetY;
+        // 保存原始画布尺寸与补边偏移：外部配置的 hip 比例始终相对原始画布，避免自动补边导致任务栏/窗口吸附锚点偏移
+        this._origCanvas = { W: origCW, H: origCH, padL, padT, padR, padB };
+        this.hip = this._mapHip(origAnchorY / origCH);
+        for (const item of resolvedItems) {
+          for (const rf of item.resolvedFrames) {
+            rf.dx += padL;
+            rf.dy += padT;
+          }
+        }
+      }
     }
 
     const drawTransformed = (ctx2, src, sw, sh, rf) => {
@@ -589,8 +642,17 @@ export class Engine {
     this._lastMaskObj = null;
     this.resize();
     this._dirty = true;
+    const firstLoopAct = () => {
+      const enabled = (this.loopOrder || []).filter(k => this.hasAction(k));
+      return enabled.length ? enabled[0] : this.defaultActionId();
+    };
     if (kept) {
-      this.act = this.hasAction(kept.act) ? kept.act : this.defaultActionId();
+      const meta = this.getActionMeta(kept.act);
+      const isTrigger = meta && meta.category && meta.category !== 'idle';
+      const isLocked = kept.dwellUntil >= nowSec() + 60;
+      const inLoop = this.loopOrder && this.loopOrder.length
+        ? this.loopOrder.includes(kept.act) : true;
+      this.act = (this.hasAction(kept.act) && (inLoop || isTrigger || isLocked)) ? kept.act : firstLoopAct();
       this.prevAct = this.hasAction(kept.prevAct) ? kept.prevAct : this.act;
       this.history = kept.history.filter(k => this.hasAction(k));
       this.dwellUntil = kept.dwellUntil;
@@ -619,9 +681,11 @@ export class Engine {
         while (this._pendingReload) {
           const job = this._pendingReload;
           this._pendingReload = null;
+          const baseW = this._origCanvas ? this._origCanvas.W : this.CW;
+          const baseH = this._origCanvas ? this._origCanvas.H : this.CH;
           const sameDims = this.charSpec && job.charSpec && job.charSpec.canvas
-            && this.CW === (job.charSpec.canvas.width || this.CW)
-            && this.CH === (job.charSpec.canvas.height || this.CH);
+            && baseW === (job.charSpec.canvas.width || baseW)
+            && baseH === (job.charSpec.canvas.height || baseH);
           const snapshot = sameDims ? this._snapshotPet() : null;
           await this.load(job.charSpec, job.variantId, { ...job.opts, keepStyle: true });
           if (snapshot && !this._pendingReload) {
@@ -753,8 +817,15 @@ export class Engine {
     this._dirty = true;
   }
 
+  _mapHip(rawHip) {
+    const base = clamp(rawHip, 0.3, 0.9);
+    const oc = this._origCanvas;
+    if (!oc || (!oc.padT && !oc.padB)) return base;
+    return clamp((base * oc.H + oc.padT) / Math.max(1, this.CH), 0.05, 0.98);
+  }
+
   setHip(hip) {
-    const next = clamp(hip, 0.3, 0.9);
+    const next = this._mapHip(hip);
     if (Math.abs(next - this.hip) <= 1e-5) return false;
     this.hip = next;
     this.legBoxCache.clear();
@@ -1650,12 +1721,13 @@ export class Engine {
     const rawBox = Array.isArray(effCfg.box) && effCfg.box.length >= 4
       ? effCfg.box : [0.30, 0.52, 0.70, 0.98];
     const box = this._mapImageNormBox(this.act, frameIdx, rawBox);
-    const x0 = clamp(Math.floor(box[0] * this.W), 0, this.W - 2);
-    const y0 = clamp(Math.floor(box[1] * this.petH), 0, this.petH - 2);
-    const x1 = clamp(Math.ceil(box[2] * this.W), x0 + 2, this.W);
-    const y1 = clamp(Math.ceil(box[3] * this.petH), y0 + 2, this.petH);
+    const x0 = Math.floor(box[0] * this.W);
+    const y0 = Math.floor(box[1] * this.petH);
+    const x1 = Math.ceil(box[2] * this.W);
+    const y1 = Math.ceil(box[3] * this.petH);
     const w = x1 - x0, h = y1 - y0;
     if (w < 4 || h < 4) return;
+    if (x1 <= 0 || y1 <= 0 || x0 >= this.W || y0 >= this.petH) return;
     const angleDeg = Number.isFinite(Number(effCfg.angle))
       ? Number(effCfg.angle)
       : (rawBox.length >= 5 && Number.isFinite(Number(rawBox[4])) ? Number(rawBox[4]) : 0);
@@ -1674,101 +1746,37 @@ export class Engine {
     const ctx = this.stageCtx;
     // 上下点头自动判定固定端：选区在下半身（如坐姿小腿 y0+y1>1）固定膝盖上沿 (v=0) 防穿帮，上半身（如点头）固定颈部下沿 (1-v)
     const nodTopHinge = (rawBox[1] + rawBox[3]) > 1.0;
-    const tukeyX = u => (u < 0.16
-      ? (1 - Math.cos((u / 0.16) * Math.PI)) * 0.5
-      : (u > 0.84 ? (1 - Math.cos(((1 - u) / 0.16) * Math.PI)) * 0.5 : 1));
-
-    if (mode === 'rotate' || mode === 'breath') {
-      // 旋转 / 呼吸：支持带任意旋转角度的 OBB 裁剪区域，rotate/breath 使用原始角度与幅度，不乘 pixelScale
-      const sx = this.scratchCtx;
-      sx.clearRect(0, 0, this.W, this.petH);
-      sx.drawImage(this.stage, 0, 0);
-      ctx.save();
-      ctx.translate(cx, cy);
-      if (hasRot) ctx.rotate(rad);
-      ctx.clearRect(-w * 0.5, -h * 0.5, w, h);
-      ctx.beginPath();
-      ctx.rect(-w * 0.5, -h * 0.5, w, h);
-      ctx.clip();
-      if (mode === 'rotate') ctx.rotate((rawAmp * s) * Math.PI / 180);
-      else ctx.scale(1 + 0.02 * s * Math.min(4, rawAmp / 4), 1);
-      if (hasRot) ctx.rotate(-rad);
-      ctx.translate(-cx, -cy);
-      ctx.drawImage(this.scratch, 0, 0);
-      ctx.restore();
-      return;
-    }
-
-    // 左右摆 / 上下点头：沿选区自身坐标轴做带权重双线性 warp（缩放与旋转同步生效），按整数偏移缓存
+    // 四边严格归零的平滑窗：选区边界位移严格为 0，与外部像素 1:1 相接，无裁切缝隙
+    const pinEnv = (t, edge = 0.22) => {
+      if (t <= 0 || t >= 1) return 0;
+      if (t < edge) return 0.5 * (1 - Math.cos((t / edge) * Math.PI));
+      if (t > 1 - edge) return 0.5 * (1 - Math.cos(((1 - t) / edge) * Math.PI));
+      return 1;
+    };
     const dx = mode === 'sway' ? Math.round(amp * s) : 0;
     const dy = mode === 'nod' ? Math.round(amp * s) : 0;
-    if (!dx && !dy) return;
-    const useCache = !this.blinkT0 && !this.blend;
-    if (!hasRot) {
-      const cacheKey = `mm|${this.act}|${frameIdx}|${mode}|${dx}|${dy}|${x0}|${y0}|${w}|${h}|${nodTopHinge ? 1 : 0}`;
-      if (useCache) {
-        const hit = this._lruGet(this.microCache, cacheKey);
-        if (hit && hit.tile) {
-          ctx.clearRect(x0, y0, w, h);
-          ctx.drawImage(hit.tile, x0, y0);
-          return;
-        }
-      }
-      const src = ctx.getImageData(x0, y0, w, h).data;
-      const out = new Uint8ClampedArray(src);
-      for (let y = 0; y < h; y++) {
-        const t = h > 1 ? y / (h - 1) : 0;
-        const wgt = (mode === 'sway' || nodTopHinge) ? t : (1 - t);
-        for (let x = 0; x < w; x++) {
-          const wx = w > 1 ? tukeyX(x / (w - 1)) : 1;
-          const k = wgt * wx;
-          const fx = clamp(x - dx * k, 0, w - 1);
-          const fy = clamp(y - dy * k, 0, h - 1);
-          const xa = Math.floor(fx), ya = Math.floor(fy);
-          const xb = Math.min(w - 1, xa + 1), yb = Math.min(h - 1, ya + 1);
-          const tx = fx - xa, ty = fy - ya;
-          const i00 = (ya * w + xa) * 4, i10 = (ya * w + xb) * 4;
-          const i01 = (yb * w + xa) * 4, i11 = (yb * w + xb) * 4;
-          const w00 = (1 - tx) * (1 - ty) * (src[i00 + 3] / 255);
-          const w10 = tx * (1 - ty) * (src[i10 + 3] / 255);
-          const w01 = (1 - tx) * ty * (src[i01 + 3] / 255);
-          const w11 = tx * ty * (src[i11 + 3] / 255);
-          const aSum = w00 + w10 + w01 + w11;
-          const di = (y * w + x) * 4;
-          if (aSum <= 1e-4) {
-            out[di] = out[di + 1] = out[di + 2] = out[di + 3] = 0;
-          } else {
-            out[di] = Math.round((src[i00] * w00 + src[i10] * w10 + src[i01] * w01 + src[i11] * w11) / aSum);
-            out[di + 1] = Math.round((src[i00 + 1] * w00 + src[i10 + 1] * w10 + src[i01 + 1] * w01 + src[i11 + 1] * w11) / aSum);
-            out[di + 2] = Math.round((src[i00 + 2] * w00 + src[i10 + 2] * w10 + src[i01 + 2] * w01 + src[i11 + 2] * w11) / aSum);
-            out[di + 3] = Math.round(clamp(aSum, 0, 1) * 255);
-          }
-        }
-      }
-      if (useCache) {
-        const tile = makeCanvas(w, h);
-        tile.getContext('2d').putImageData(new ImageData(out, w, h), 0, 0);
-        this._lruPut(this.microCache, cacheKey, { tile }, w * h * 4, 64, 16 * 1024 * 1024);
-        ctx.clearRect(x0, y0, w, h);
-        ctx.drawImage(tile, x0, y0);
-      } else {
-        ctx.putImageData(new ImageData(out, w, h), x0, y0);
-      }
+    const rotRad = mode === 'rotate' ? (rawAmp * s * Math.PI / 180) : 0;
+    const breathDelta = mode === 'breath' ? (0.03 * s * Math.min(4, rawAmp / 4)) : 0;
+    if (mode === 'sway' || mode === 'nod') {
+      if (!dx && !dy) return;
+    } else if (Math.abs(s) < 1e-4) {
       return;
     }
 
-    // 旋转选区 OBB：算外接 AABB 做缓存，内部按局部坐标系施加摆动/点头并旋转还原
-    const cosA = Math.cos(rad), sinA = Math.sin(rad);
+    const cosA = hasRot ? Math.cos(rad) : 1;
+    const sinA = hasRot ? Math.sin(rad) : 0;
     const halfW = w * 0.5, halfH = h * 0.5;
-    const extX = Math.abs(halfW * cosA) + Math.abs(halfH * sinA);
-    const extY = Math.abs(halfW * sinA) + Math.abs(halfH * cosA);
+    const extX = hasRot ? (Math.abs(halfW * cosA) + Math.abs(halfH * sinA)) : halfW;
+    const extY = hasRot ? (Math.abs(halfW * sinA) + Math.abs(halfH * cosA)) : halfH;
     const ax0 = clamp(Math.floor(cx - extX), 0, this.W - 2);
     const ay0 = clamp(Math.floor(cy - extY), 0, this.petH - 2);
     const ax1 = clamp(Math.ceil(cx + extX), ax0 + 2, this.W);
     const ay1 = clamp(Math.ceil(cy + extY), ay0 + 2, this.petH);
     const aw = ax1 - ax0, ah = ay1 - ay0;
     if (aw < 4 || ah < 4) return;
-    const cacheKey = `mmr|${this.act}|${frameIdx}|${mode}|${dx}|${dy}|${Math.round(adjAngle * 2)}|${ax0}|${ay0}|${aw}|${ah}|${nodTopHinge ? 1 : 0}`;
+
+    const useCache = !this.blinkT0 && !this.blend;
+    const cacheKey = `mms|${this.act}|${frameIdx}|${mode}|${qStep}|${Math.round(rawAmp * 10)}|${Math.round(adjAngle * 2)}|${ax0}|${ay0}|${aw}|${ah}|${nodTopHinge ? 1 : 0}`;
     if (useCache) {
       const hit = this._lruGet(this.microCache, cacheKey);
       if (hit && hit.tile) {
@@ -1783,19 +1791,32 @@ export class Engine {
       const py = ay0 + y + 0.5 - cy;
       for (let x = 0; x < aw; x++) {
         const px = ax0 + x + 0.5 - cx;
-        const lx = px * cosA + py * sinA;
-        const ly = -px * sinA + py * cosA;
+        const lx = hasRot ? (px * cosA + py * sinA) : px;
+        const ly = hasRot ? (-px * sinA + py * cosA) : py;
         const u = (lx + halfW) / w;
         const v = (ly + halfH) / h;
-        if (u < 0 || u > 1 || v < 0 || v > 1) continue;
-        const wgt = (mode === 'sway' || nodTopHinge) ? v : (1 - v);
-        const wx = tukeyX(u);
-        const k = wgt * wx;
-        const ldx = dx * k, ldy = dy * k;
-        const sdx = ldx * cosA - ldy * sinA;
-        const sdy = ldx * sinA + ldy * cosA;
-        const fx = clamp(x - sdx, 0, aw - 1);
-        const fy = clamp(y - sdy, 0, ah - 1);
+        if (u <= 0 || u >= 1 || v <= 0 || v >= 1) continue;
+        const win = pinEnv(u, 0.22) * pinEnv(v, 0.22);
+        if (win <= 0) continue;
+        let slx = lx, sly = ly;
+        if (mode === 'rotate') {
+          const theta = -rotRad * win;
+          const cr = Math.cos(theta), sr = Math.sin(theta);
+          slx = lx * cr - ly * sr;
+          sly = lx * sr + ly * cr;
+        } else if (mode === 'breath') {
+          const sc = Math.max(0.25, 1 + breathDelta * win);
+          slx = lx / sc;
+        } else {
+          const dir = (mode === 'sway' || nodTopHinge) ? (0.25 + 0.75 * v) : (0.25 + 0.75 * (1 - v));
+          const k = dir * win;
+          slx = lx - dx * k;
+          sly = ly - dy * k;
+        }
+        const spx = hasRot ? (slx * cosA - sly * sinA + cx - ax0 - 0.5) : (slx + cx - ax0 - 0.5);
+        const spy = hasRot ? (slx * sinA + sly * cosA + cy - ay0 - 0.5) : (sly + cy - ay0 - 0.5);
+        const fx = clamp(spx, 0, aw - 1);
+        const fy = clamp(spy, 0, ah - 1);
         const xa = Math.floor(fx), ya = Math.floor(fy);
         const xb = Math.min(aw - 1, xa + 1), yb = Math.min(ah - 1, ya + 1);
         const tx = fx - xa, ty = fy - ya;
@@ -1865,26 +1886,38 @@ export class Engine {
     if (!p) return;
     const t = (now - p.t0) / p.dur;
     if (t >= 1 || t < 0) { this.portal = null; return; }
-    const k = p.dir === 'in' ? t : 1 - t; // 0=完全收拢 1=完全展开
-    const pm = this.peekMetrics();
-    const cx = pm.cx * (this.dpr || 1);
-    const cy = (this.headroom + this.petH * 0.42);
-    const rx = Math.max(10, this.W * 0.34) * (0.25 + 0.75 * k);
-    const ry = Math.max(14, this.petH * 0.44) * (0.25 + 0.75 * k);
+    const rawK = p.dir === 'in' ? t : 1 - t; // 0=完全收拢 1=完全展开
+    const k = rawK * rawK * (3 - 2 * rawK);
+    const cx = this.W * 0.5;
+    const cy = this.headroom + this.petH * 0.48;
+    // 确保时空之门明显大于当前角色尺寸（略留画布安全边距避免裁切）
+    const baseRx = Math.max(24, this.W * 0.62);
+    const baseRy = Math.max(28, this.petH * 0.60);
+    const maxRx = Math.max(24, Math.min(baseRx, this.W * 0.5 + (this.spinPadL || 0) - 2));
+    const maxRy = Math.max(28, Math.min(baseRy, (this.petH + this.headroom) * 0.5 - 2));
+    const rx = Math.max(12, Math.max(this.W * 0.49, maxRx)) * (0.22 + 0.78 * k);
+    const ry = Math.max(16, Math.max(this.petH * 0.52, maxRy)) * (0.22 + 0.78 * k);
     ctx.save();
-    ctx.globalAlpha = clamp(1 - Math.abs(k - 0.5) * 1.2, 0.25, 1);
-    const g = ctx.createRadialGradient(cx, cy, Math.max(1, rx * 0.2), cx, cy, Math.max(2, ry));
-    g.addColorStop(0, 'rgba(120,220,255,0.85)');
-    g.addColorStop(0.55, 'rgba(96,150,255,0.45)');
-    g.addColorStop(1, 'rgba(40,60,140,0)');
+    ctx.globalAlpha = clamp(1 - Math.abs(k - 0.5) * 0.9, 0.35, 1);
+    const g = ctx.createRadialGradient(cx, cy, Math.max(1, rx * 0.12), cx, cy, Math.max(4, Math.max(rx, ry) * 1.08));
+    g.addColorStop(0, 'rgba(186,238,255,0.92)');
+    g.addColorStop(0.45, 'rgba(56,189,248,0.62)');
+    g.addColorStop(0.75, 'rgba(79,70,229,0.34)');
+    g.addColorStop(1, 'rgba(30,41,110,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.lineWidth = Math.max(2, 3 * this.ps);
-    ctx.strokeStyle = 'rgba(200,240,255,0.95)';
+    // 外层光环与旋转能量弧
+    ctx.lineWidth = Math.max(2.5, 4 * this.ps);
+    ctx.strokeStyle = 'rgba(200,244,255,0.92)';
     ctx.beginPath();
-    ctx.ellipse(cx, cy, rx * 0.82, ry * 0.9, now * 3, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, rx * 0.94, ry * 0.94, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = Math.max(1.8, 2.8 * this.ps);
+    ctx.strokeStyle = 'rgba(125,211,252,0.88)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx * 0.78, ry * 0.84, now * 3.4, 0, Math.PI * 1.35);
     ctx.stroke();
     ctx.restore();
   }

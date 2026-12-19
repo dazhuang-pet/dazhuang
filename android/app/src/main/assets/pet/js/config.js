@@ -659,13 +659,25 @@ export function getActiveCharState(cfg, charSpec) {
     ? charSpec.variants
     : [{ id: 'default' }];
   const cur = cfg.chars[id] || {};
-  let order = Array.isArray(cur.action_order)
-    ? cur.action_order.filter((k, i, a) => allowed.has(k) && a.indexOf(k) === i)
-    : [];
-  order = order.concat(allIds.filter(k => !order.includes(k)));
+  const prevOrder = Array.isArray(cur.action_order) ? cur.action_order : [];
+  const prevKnown = new Set(prevOrder);
+  const hasSavedLoop = Array.isArray(cur.loop) && cur.loop.length > 0;
+  let order = prevOrder.filter((k, i, a) => allowed.has(k) && a.indexOf(k) === i);
+  const newlyAdded = allIds.filter(k => !prevKnown.has(k));
+  order = order.concat(newlyAdded);
   let loop = Array.isArray(cur.loop)
     ? cur.loop.filter((k, i, a) => allowed.has(k) && a.indexOf(k) === i)
     : [];
+  // 新建的非触发动作默认自动激活进入循环列表，无需再手动去设置页勾选
+  if (hasSavedLoop && newlyAdded.length && charSpec && Array.isArray(charSpec.actions)) {
+    const actById = new Map(charSpec.actions.map(a => [a.id, a]));
+    for (const nid of newlyAdded) {
+      const meta = actById.get(nid);
+      if (meta && meta.category !== 'trigger' && !loop.includes(nid)) {
+        loop.push(nid);
+      }
+    }
+  }
   if (!loop.length) {
     loop = defaultLoop.filter(k => allowed.has(k));
     if (!loop.length) loop = order.slice(0, 1);

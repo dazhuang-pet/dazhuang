@@ -805,11 +805,11 @@ pub fn auto_generate_manifest(
         "defaultAction": default_act,
         "canvas": {
             "width": 600,
-            "height": 600,
-            "anchorX": 300,
-            "anchorY": 480,
-            "headTopY": 80,
-            "feetY": 540
+            "height": 712,
+            "anchorX": 284,
+            "anchorY": 496,
+            "headTopY": 125,
+            "feetY": 605
         },
         "variants": variants,
         "bindings": serde_json::Value::Object(bindings),
@@ -1408,6 +1408,8 @@ pub fn create_blank_character(
             copy_asset_into_actions(&char_dir, p, hint)?;
         }
         let mut manifest = auto_generate_manifest(&char_dir, &char_id, &resolved_name)?;
+        // 新建角色默认附带「清凉·光脚」的拎起拖拽、抛出飞行、落地翻滚三个基础动作到动作列表末尾
+        append_default_base_actions(&char_dir, &mut manifest)?;
         if let Some(obj) = manifest.as_object_mut() {
             obj.remove("builtin");
         }
@@ -1424,6 +1426,113 @@ pub fn create_blank_character(
         let _ = fs::remove_dir_all(&char_dir);
     }
     res
+}
+
+fn append_default_base_actions(
+    char_dir: &Path,
+    manifest: &mut serde_json::Value,
+) -> Result<(), String> {
+    const STRUGGLE_WEBP: &[u8] = include_bytes!("../../src/assets/summer/S_barefoot/struggle.webp");
+    const FALL_WEBP: &[u8] = include_bytes!("../../src/assets/summer/S_barefoot/fall.webp");
+    const TUMBLE_WEBP: &[u8] = include_bytes!("../../src/assets/summer/S_barefoot/tumble.webp");
+
+    let actions_dir = char_dir.join("actions");
+    fs::create_dir_all(&actions_dir).map_err(|e| e.to_string())?;
+
+    let mut used: HashSet<String> = HashSet::new();
+    if let Some(arr) = manifest.get("actions").and_then(|v| v.as_array()) {
+        for a in arr {
+            if let Some(id) = a.get("id").and_then(|v| v.as_str()) {
+                used.insert(id.to_ascii_lowercase());
+            }
+        }
+    }
+    let mut alloc_id = |desired: &str| -> String {
+        if used.insert(desired.to_ascii_lowercase()) {
+            return desired.to_string();
+        }
+        for n in 2..=999 {
+            let cand = format!("{}_{}", desired, n);
+            if used.insert(cand.to_ascii_lowercase()) {
+                return cand;
+            }
+        }
+        format!("{}_{}", desired, now_millis())
+    };
+
+    let defs: &[(&str, &str, &str, &str, &[u8], i32, i32, f64, Option<(i32, i32)>, Option<serde_json::Value>)] = &[
+        (
+            "struggle",
+            "拎起拖拽",
+            "drag",
+            "base_struggle.webp",
+            STRUGGLE_WEBP,
+            193,
+            334,
+            1.2,
+            Some((192, 14)),
+            None,
+        ),
+        (
+            "fall",
+            "抛出飞行",
+            "throwFly",
+            "base_fall.webp",
+            FALL_WEBP,
+            160,
+            352,
+            1.2,
+            None,
+            Some(serde_json::json!({
+                "microMotion": { "enabled": true, "box": [0.216, 0.689, 0.668, 1.0], "angle": 0, "mode": "sway", "amp": 6, "period": 3 }
+            })),
+        ),
+        (
+            "tumble",
+            "落地翻滚",
+            "throwLand",
+            "base_tumble.webp",
+            TUMBLE_WEBP,
+            222,
+            164,
+            1.24,
+            None,
+            Some(serde_json::json!({
+                "microMotion": { "enabled": true, "box": [0.0, 0.0, 0.41, 1.0], "angle": 0, "mode": "nod", "amp": 6, "period": 3 }
+            })),
+        ),
+    ];
+
+    for (desired_id, label, slot, fname, bytes, ax, ay, s, grab, effects) in defs {
+        fs::write(actions_dir.join(fname), bytes).map_err(|e| e.to_string())?;
+        let aid = alloc_id(desired_id);
+        let mut act = serde_json::json!({
+            "id": aid,
+            "label": label,
+            "category": "trigger",
+            "playback": "loop",
+            "frameDur": 0.24,
+            "dwell": [8, 18],
+            "frames": [{
+                "file": format!("actions/{}", fname),
+                "ax": ax,
+                "ay": ay,
+                "s": s
+            }],
+            "blink": { "mode": "off" },
+            "effects": effects.clone().unwrap_or_else(|| serde_json::json!({}))
+        });
+        if let Some((gx, gy)) = grab {
+            act["grabPoint"] = serde_json::json!({ "x": gx, "y": gy });
+        }
+        if let Some(arr) = manifest.get_mut("actions").and_then(|v| v.as_array_mut()) {
+            arr.push(act);
+        }
+        if let Some(b) = manifest.get_mut("bindings").and_then(|v| v.as_object_mut()) {
+            b.insert((*slot).to_string(), serde_json::Value::String(aid));
+        }
+    }
+    Ok(())
 }
 
 fn sanitize_rel_asset_input(raw: &str) -> Result<String, String> {

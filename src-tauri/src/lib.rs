@@ -2854,7 +2854,7 @@ fn spawn_poller(app: AppHandle) {
             #[cfg(windows)]
             {
                 let pin_top = state.pin_topmost.load(Ordering::Relaxed);
-                let step = if pin_top { 2 } else { 3 };
+                let step = if pin_top { 1 } else { 2 };
                 if z_tick % step == 0 {
                     for (_, win) in visible_wins.iter() {
                         if let Ok(pet_hwnd) = win.hwnd() {

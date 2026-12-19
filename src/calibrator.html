@@ -86,13 +86,41 @@
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: 265px 1fr 415px;
+    grid-template-columns: var(--left-w, 265px) 5px minmax(320px, 1fr) 5px var(--right-w, 400px);
   }
+  .splitter {
+    background: var(--border);
+    cursor: col-resize;
+    position: relative;
+    transition: background 0.15s ease;
+    touch-action: none;
+    z-index: 5;
+  }
+  .splitter:hover, .splitter.dragging {
+    background: var(--accent);
+  }
+  .splitter::after {
+    content: "";
+    position: absolute;
+    inset: 0 -3px;
+  }
+  .aside-head {
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .aside-head button { padding: 2px 8px; font-size: 11.5px; height: 24px; }
   aside {
     background: var(--panel);
-    border-right: 1px solid var(--border);
     display: flex;
     flex-direction: column;
+    min-width: 0;
     min-height: 0;
   }
   .canvas-cfg {
@@ -152,13 +180,79 @@
     background: #121418;
   }
   .subbar {
-    padding: 7px 12px;
+    padding: 6px 10px;
     background: var(--panel);
     border-bottom: 1px solid var(--border);
     display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .subbar-row {
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 7px 10px;
+    gap: 6px 8px;
+  }
+  .subbar-row.collapsible {
+    display: flex;
+  }
+  .subbar.opts-collapsed .subbar-row.collapsible {
+    display: none;
+  }
+  #btnToggleSubbar {
+    font-size: 11.5px;
+    padding: 2px 8px;
+  }
+  .subbar-row + .subbar-row {
+    padding-top: 6px;
+    border-top: 1px solid rgba(52, 57, 70, 0.7);
+  }
+  .tb-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    padding: 3px 7px;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(52, 57, 70, 0.85);
+    border-radius: 7px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .tb-group > span { white-space: nowrap; }
+  .tb-group button,
+  .tb-group select,
+  .tb-group input[type="text"],
+  .tb-group input[type="number"] {
+    height: 26px;
+    padding: 2px 7px;
+    font-size: 12px;
+  }
+  .tb-group label.field { gap: 3px; white-space: nowrap; cursor: pointer; }
+  .num-xs { width: 52px !important; }
+  .num-sm { width: 60px !important; }
+  .json-drawer {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #151820;
+    overflow: hidden;
+  }
+  .json-drawer > summary {
+    padding: 4px 8px;
+    font-size: 11.5px;
+    color: var(--muted);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+  }
+  .json-drawer > summary::-webkit-details-marker { display: none; }
+  .json-drawer > summary::before { content: "\25B8 "; }
+  .json-drawer[open] > summary::before { content: "\25BE "; }
+  .json-drawer textarea {
+    border: none;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    height: 110px;
   }
   .matte-bar {
     padding: 8px 12px;
@@ -225,20 +319,21 @@
 
   .preview-pane {
     background: var(--panel);
-    border-left: 1px solid var(--border);
     display: flex;
     flex-direction: column;
+    min-width: 0;
     min-height: 0;
   }
   .preview-tabs {
-    padding: 8px 10px;
+    padding: 6px 8px;
     border-bottom: 1px solid var(--border);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 5px 6px;
   }
+  .preview-tabs button { padding: 3px 7px; font-size: 11.5px; height: 26px; }
   .preview-body {
     flex: 1;
     min-height: 0;
@@ -246,47 +341,182 @@
     padding: 10px;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: flex-start;
+    justify-content: flex-start;
     gap: 8px;
   }
+  /* 使用 margin: auto 居中，避免放大超屏时 flex align-items:center 产生无法滚动到达的负向溢出 */
   #seatCanvas, #gridCanvas {
+    margin: auto;
     border: 1px solid var(--border);
     border-radius: 6px;
     background: #1b1e25;
     max-width: 100%;
     height: auto;
+    flex-shrink: 0;
+  }
+  #gridCanvas,
+  #btnRenameChar,
+  #btnDeleteChar,
+  #btnDeleteActTop,
+  #btnResetBuiltin,
+  #frameCtrl,
+  #btnDelFrame,
+  #btnClearGrab,
+  #btnDelSelBox,
+  #btnMatteUndo,
+  #btnClearSeeds,
+  #brushSizeWrap,
+  #btnSaveTauri,
+  #btnClearExportDir {
+    display: none;
   }
   .export-box {
     border-top: 1px solid var(--border);
-    padding: 10px;
+    padding: 6px 8px;
     background: var(--panel-2);
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 4px;
     flex-shrink: 0;
+  }
+  .export-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    align-items: center;
+  }
+  .export-actions button {
+    padding: 3px 8px;
+    font-size: 11.5px;
+    height: 26px;
+  }
+  .export-actions .chk-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11.5px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+  .export-meta-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    min-width: 0;
+  }
+  .export-dir-text {
+    flex: 0 1 48%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .export-meta-row button {
+    padding: 1px 6px;
+    font-size: 10.5px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+  .toast {
+    flex: 1;
+    min-width: 0;
+    font-size: 11px;
+    color: #4ade80;
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   textarea {
     width: 100%;
-    height: 84px;
+    height: 260px;
     background: #111318;
     color: #cbd5e1;
     border: 1px solid var(--border);
     border-radius: 6px;
     padding: 8px;
-    font: 11px/1.35 Consolas, monospace;
+    font: 11.5px/1.4 Consolas, monospace;
     resize: vertical;
     user-select: text;
   }
-  .export-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
-  .export-dir-row {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    font-size: 11.5px; color: var(--muted);
-    background: #171a21; border: 1px solid var(--border); border-radius: 6px;
-    padding: 4px 8px;
+  .ap-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+    margin-bottom: 10px;
   }
-  .export-dir-row button { padding: 3px 7px; font-size: 11px; }
-  .export-dir-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .toast { font-size: 11.5px; color: #4ade80; min-height: 16px; }
+  .ap-field {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .ap-field input[type="text"],
+  .ap-field input[type="number"],
+  .ap-field select {
+    width: 100%;
+    text-align: left;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+  .ap-section-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--accent);
+    margin: 10px 0 6px;
+  }
+  .ap-frames {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 150px;
+    overflow-y: auto;
+    padding: 4px;
+    background: #151820;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .ap-frame-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 6px;
+    border-radius: 5px;
+    background: var(--panel-2);
+    font-size: 11.5px;
+  }
+  .ap-frame-row.active { outline: 1px solid var(--accent); }
+  .ap-frame-row img { width: 24px; height: 24px; object-fit: contain; background: #1e222a; border-radius: 3px; flex-shrink: 0; }
+  .ap-frame-row .fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ap-frame-row button { padding: 1px 6px; font-size: 11px; height: 22px; }
+  .ap-bind-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px 6px;
+  }
+  .ap-bind-opt {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: #171a21;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .ap-inline {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
   button.danger { background: #7f1d1d; border-color: #dc2626; color: #fee2e2; }
   button.danger:hover { background: #991b1b; border-color: #ef4444; }
   .modal-mask {
@@ -300,6 +530,39 @@
     background: var(--panel); border: 1px solid var(--border);
     border-radius: 10px; box-shadow: 0 20px 50px rgba(0,0,0,0.65);
     display: flex; flex-direction: column;
+  }
+  #jsonModal .modal-box {
+    width: min(680px, 92vw);
+    height: min(520px, 82vh);
+    min-width: 340px;
+    min-height: 260px;
+    max-width: 96vw;
+    max-height: 94vh;
+    resize: both;
+    overflow: hidden;
+  }
+  #jsonModal .modal-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 12px 14px;
+  }
+  #jsonModal textarea#outBox {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    min-height: 120px;
+    resize: none;
+  }
+  .json-resize-hint {
+    font-size: 11px;
+    color: var(--muted);
+    margin-right: auto;
+    margin-left: 10px;
+    align-self: center;
+    user-select: none;
   }
   .modal-head {
     padding: 12px 16px; border-bottom: 1px solid var(--border);
@@ -330,6 +593,7 @@
     <input type="file" id="inReplaceImg" accept=".png,.gif,.webp,.jpg,.jpeg" hidden>
     <input type="file" id="inImportFrameImgs" accept=".png,.gif,.webp,.jpg,.jpeg" multiple hidden>
     <input type="file" id="inClosedImg" accept=".png,.gif,.webp,.jpg,.jpeg" hidden>
+    <input type="file" id="inProjectileImg" accept=".png,.gif,.webp,.jpg,.jpeg" hidden>
     <button id="btnPickDir" title="导入整个本地角色文件夹（支持含 character.json 或纯图片目录）">导入本地文件夹</button>
     <button id="btnPickZip" title="导入 .zip / .deskboy 完整角色压缩包">导入 ZIP 包</button>
     <button id="btnImportJson" title="从导出的 character.json 或 POSE_LAYOUT 文件读取锚点与缩放参数">导入 JSON</button>
@@ -342,9 +606,11 @@
   <div class="field">
     <span>形象来源</span>
     <select id="charSelect" style="min-width:165px"></select>
-    <button id="btnRenameChar" title="重命名当前自定义角色" style="display:none">重命名</button>
-    <button id="btnDeleteChar" class="danger" title="删除当前自定义角色" style="display:none">删除角色</button>
-    <button id="btnResetBuiltin" class="danger" title="清除已保存的自定义覆盖，恢复原装大壮默认参数与素材" style="display:none">恢复原装默认</button>
+    <button id="btnRenameChar" title="重命名当前自定义角色">重命名</button>
+    <button id="btnNewChar" class="primary" title="新建自定义角色（选择至少一张初始图片，自动附带基础 3 动作）">新增角色</button>
+    <button id="btnDeleteChar" class="danger" title="删除当前自定义角色">删除角色</button>
+    <button id="btnDeleteActTop" class="danger" title="删除当前选中的动作">删除当前动作</button>
+    <button id="btnResetBuiltin" class="danger" title="清除已保存的自定义覆盖，恢复原装大壮默认参数与素材">恢复原装默认</button>
   </div>
   <div class="field">
     <span>变体</span>
@@ -368,109 +634,133 @@
       <label>头顶 Y <input type="number" id="cHead" min="0" max="2048"></label>
       <label>脚底 Y <input type="number" id="cFeet" min="0" max="2048"></label>
     </div>
+    <div class="aside-head">
+      <span>动作列表</span>
+      <div style="display:flex;gap:4px">
+        <button id="btnAddBase3Actions" title="一键添加「清凉·光脚」的拎起拖拽、抛出飞行、落地翻滚三个基础动作到列表末尾">+基础3动作</button>
+        <button id="btnAddActionLeft" class="primary" title="新增动作（选择一张或多张图片/动图）">+ 新建动作</button>
+      </div>
+    </div>
     <div class="pose-list" id="poseList"></div>
   </aside>
 
+  <div class="splitter" id="splitLeft" title="拖动调整动作列表宽度（双击恢复默认）"></div>
+
   <section class="editor-pane">
-    <div class="subbar">
-      <div class="field">
-        <button id="btnUndo" title="后退：撤销上一步修改 (Ctrl+Z)" disabled>↶ 后退</button>
-        <button id="btnRedo" title="前进：重做已撤销的修改 (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷ 前进</button>
+    <div class="subbar" id="editorSubbar">
+      <div class="subbar-row">
+        <div class="tb-group">
+          <button id="btnUndo" title="后退：撤销上一步修改 (Ctrl+Z)" disabled>↶ 后退</button>
+          <button id="btnRedo" title="前进：重做已撤销的修改 (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷ 前进</button>
+        </div>
+        <div class="tb-group">
+          <span>视图</span>
+          <button id="btnZoomFit" title="自适应画布窗口大小">自适应</button>
+          <button id="btnZoomOut" title="缩小视图">-</button>
+          <input type="range" id="zoomRange" min="5" max="1600" step="1" value="150" style="width:92px">
+          <button id="btnZoomIn" title="放大视图">+</button>
+          <input type="number" id="inZoomPct" class="num-sm" min="5" max="6400" step="5" value="150"><span>%</span>
+          <button id="btnZoom100">100%</button>
+        </div>
+        <div class="tb-group" id="frameCtrl">
+          <span>帧</span>
+          <select id="frameSelect"></select>
+          <button id="btnSyncFrames" title="把当前帧的 ax/ay/s 同步到本动作所有帧">同步全部帧</button>
+        </div>
+        <div class="tb-group" style="margin-left:auto">
+          <button id="btnToggleMatte">智能抠图</button>
+          <button id="btnResetOne">还原当前</button>
+          <button id="btnSaveTop" class="ok" title="保存当前角色的锚点、体型与抠图修改 (Ctrl+S)">保存修改</button>
+          <label class="field" id="autoSaveWrap" title="调整锚点、体型或画布后自动保存">
+            <input type="checkbox" id="chkAutoSave" checked> 自动保存
+          </label>
+          <span class="tag" id="saveStatusBadge">已保存</span>
+          <button id="btnToggleSubbar" title="折叠或展开下方编辑选项栏，留出更大画布空间">收起选项 ▴</button>
+        </div>
       </div>
-      <div class="field">
-        <span>视图</span>
-        <button id="btnZoomFit" title="自适应画布窗口大小">自适应</button>
-        <button id="btnZoomOut" title="缩小视图">-</button>
-        <input type="range" id="zoomRange" min="5" max="800" step="1" value="150" style="width:92px">
-        <button id="btnZoomIn" title="放大视图">+</button>
-        <input type="number" id="inZoomPct" min="5" max="1600" step="5" value="150" style="width:62px"><span>%</span>
-        <button id="btnZoom100">100%</button>
+
+      <div class="subbar-row collapsible">
+        <div class="tb-group">
+          <span>当前图片</span>
+          <button id="btnReplaceImg" title="替换或变更当前动作当前帧的图片（支持 PNG/WebP/JPG/GIF）">替换图片</button>
+          <button id="btnImportFrame" title="向当前动作导入并追加一帧或多帧图片">导入帧</button>
+          <button id="btnDelFrame" class="danger" title="删除当前动作的这一帧（多帧动作可用）">删当前帧</button>
+          <button id="btnExportCurImg" title="导出当前帧图片为 PNG（包含已应用的抠图效果）">导出当前图</button>
+        </div>
+        <div class="tb-group">
+          <span>ID</span><input type="text" id="inActId" style="width:92px" title="直接修改动作 ID（仅支持字母/数字/-/_，自动同步绑定与覆盖）">
+          <button id="btnRenameActId" title="应用动作 ID 修改">改ID</button>
+          <span>名称</span><input type="text" id="inActLabel" style="width:96px" title="直接修改当前动作名称（含原装角色新增动作）">
+          <button id="btnActionProps" class="primary" title="打开当前动作完整属性编辑（分类 / 播放模式 / 帧间隔 / 投掷物 / 系统绑定 / 帧排序 / 删除）">动作属性…</button>
+        </div>
+        <div class="tb-group">
+          <span>文件名</span><input type="text" id="inFrameFile" style="width:118px" title="直接修改当前图片文件名（保持扩展名）">
+          <button id="btnRenameFrameFile" title="应用图片文件名修改">改名</button>
+        </div>
+        <div class="tb-group">
+          <span>旋转</span><input type="number" id="inImgRot" class="num-xs" min="-180" max="180" step="1" value="0" title="图片旋转角度（度，绕锚点）"><span>°</span>
+          <button id="btnRotL" title="逆时针旋转 90°">↺90°</button>
+          <button id="btnRotR" title="顺时针旋转 90°">↻90°</button>
+          <label class="field"><input type="checkbox" id="chkFlipX"> 水平镜像</label>
+          <label class="field"><input type="checkbox" id="chkFlipY"> 垂直镜像</label>
+        </div>
+        <div class="tb-group">
+          <span>体型 s</span>
+          <input type="range" id="inSRange" min="0.02" max="8" step="0.01" value="1" style="width:74px">
+          <input type="number" id="inS" class="num-sm" step="0.01" min="0.01" max="20">
+          <button id="btnAutoFitOne" title="根据非透明区域自动匹配当前动作大小与落脚点">自动适配</button>
+          <button id="btnAutoFitAll" title="为当前角色所有动作自动适配大小与落脚点">全部适配</button>
+        </div>
       </div>
-      <div class="field" id="frameCtrl" style="display:none">
-        <span>帧</span>
-        <select id="frameSelect"></select>
-        <button id="btnSyncFrames" title="把当前帧的 ax/ay/s 同步到本动作所有帧">同步全部帧</button>
+
+      <div class="subbar-row collapsible">
+        <div class="tb-group">
+          <span>拎起 / 着地</span>
+          <button id="modeGrab">绿色: 拎起抓点</button>
+          <button id="btnClearGrab" title="移除当前动作的拎起抓点">清除抓点</button>
+          <button id="modeAnchor" class="active">青色: 着地锚点</button>
+          <span>ax</span><input type="number" id="inAx" class="num-sm" step="1">
+          <span>ay</span><input type="number" id="inAy" class="num-sm" step="1">
+        </div>
+        <div class="tb-group">
+          <span>眨眼 / 微动</span>
+          <button id="modeEyes" title="在画布上依次拖出左右两只眼睛的范围，也可直接拖动已添加选区缩放或旋转（支持超出图片边界）">品红: 眼睛范围</button>
+          <button id="modeMicro" title="在画布上拖出微动区域，也可直接拖动已添加选区的边框/角点缩放或顶部手柄旋转（支持超出图片边界）">黄色: 微动区域</button>
+          <span>旋转</span><input type="number" id="inBoxAngle" class="num-xs" min="-180" max="180" step="1" value="0" title="当前选中选区的旋转角度（度）"><span>°</span>
+          <button id="btnBoxAngle0" title="重置当前选区角度为 0°">0°</button>
+          <button id="btnDelSelBox" title="删除当前选中的选区 (Delete)">删选区</button>
+          <button id="btnClearEyes" title="清除当前动作的眼睛范围（恢复自动找眼）">清除眼睛</button>
+          <button id="btnClearMicro" title="清除当前动作的微动区域">清除微动</button>
+        </div>
+        <div class="tb-group">
+          <label class="field" title="开启后按下面的频率自动眨眼"><input type="checkbox" id="chkBlinkOn"> 眨眼</label>
+          <span>间隔</span>
+          <input type="number" id="blinkGapMin" class="num-xs" min="0.3" max="30" step="0.1" value="2">
+          <span>~</span>
+          <input type="number" id="blinkGapMax" class="num-xs" min="0.4" max="60" step="0.1" value="6">
+          <span>秒 · 时长</span>
+          <input type="number" id="blinkDurMin" class="num-xs" min="0.05" max="2" step="0.01" value="0.12">
+          <span>~</span>
+          <input type="number" id="blinkDurMax" class="num-xs" min="0.06" max="3" step="0.01" value="0.30">
+          <span>秒</span>
+          <label class="field" title="默认开启：新图添加眨眼后自动播放眨眼预览"><input type="checkbox" id="chkBlinkPreview" checked> 预览眨眼</label>
+          <span id="blinkSrcLabel">默认眨眼素材</span>
+          <button id="btnPickClosed" title="选择自定义闭眼素材">改眨眼素材</button>
+          <button id="btnDefaultClosed" title="恢复默认眨眼素材（按眼睛范围自动合成）">默认素材</button>
+        </div>
+        <div class="tb-group">
+          <label class="field" title="关闭后当前动作不做微动"><input type="checkbox" id="chkMicroOn"> 微动</label>
+          <select id="microMode" title="微动方向">
+            <option value="sway">左右摆</option>
+            <option value="nod">上下点头</option>
+            <option value="rotate">旋转</option>
+            <option value="breath">呼吸</option>
+          </select>
+          <span>幅度</span><input type="number" id="microAmp" class="num-xs" min="0.5" max="60" step="0.5" value="6">
+          <span>周期</span><input type="number" id="microPeriod" class="num-xs" min="0.4" max="20" step="0.1" value="3">
+          <span>秒</span>
+        </div>
       </div>
-      <div class="field">
-        <span>当前图片</span>
-        <button id="btnReplaceImg" title="替换或变更当前动作当前帧的图片（支持 PNG/WebP/JPG/GIF）">替换图片</button>
-        <button id="btnImportFrame" title="向当前动作导入并追加一帧或多帧图片">导入帧</button>
-        <button id="btnDelFrame" class="danger" title="删除当前动作的这一帧（多帧动作可用）" style="display:none">删当前帧</button>
-        <button id="btnExportCurImg" title="导出当前帧图片为 PNG（包含已应用的抠图效果）">导出当前图</button>
-      </div>
-      <div class="field">
-        <span>动作名称</span><input type="text" id="inActLabel" style="width:110px" title="直接修改当前动作名称（含原装角色新增动作）">
-        <span>图片文件名</span><input type="text" id="inFrameFile" style="width:150px" title="直接修改当前图片文件名（保持扩展名）">
-        <button id="btnRenameFrameFile" title="应用图片文件名修改">改文件名</button>
-      </div>
-      <div class="field">
-        <span>图片变换</span>
-        <span>旋转</span><input type="number" id="inImgRot" min="-180" max="180" step="1" value="0" style="width:58px" title="图片旋转角度（度，绕锚点）"><span>°</span>
-        <button id="btnRotL" title="逆时针旋转 90°">↺90°</button>
-        <button id="btnRotR" title="顺时针旋转 90°">↻90°</button>
-        <label class="field"><input type="checkbox" id="chkFlipX"> 水平镜像</label>
-        <label class="field"><input type="checkbox" id="chkFlipY"> 垂直镜像</label>
-      </div>
-      <div class="field">
-        <span>点位</span>
-        <button id="modeAnchor" class="active">青色: 着地锚点</button>
-        <button id="modeGrab">绿色: 拎起抓点</button>
-        <button id="btnClearGrab" title="移除当前动作的拎起抓点" style="display:none">清除抓点</button>
-      </div>
-      <div class="field">
-        <span>微动 / 眨眼</span>
-        <button id="modeMicro" title="在画布上拖出微动区域，也可直接拖动已添加选区的边框/角点缩放或顶部手柄旋转">黄色: 微动区域</button>
-        <button id="modeEyes" title="在画布上依次拖出左右两只眼睛的范围，也可直接拖动已添加选区缩放或旋转">品红: 眼睛范围</button>
-        <span>旋转</span><input type="number" id="inBoxAngle" min="-180" max="180" step="1" value="0" style="width:56px" title="当前选中选区的旋转角度（度）"><span>°</span>
-        <button id="btnBoxAngle0" title="重置当前选区角度为 0°">0°</button>
-        <button id="btnDelSelBox" title="删除当前选中的选区 (Delete)" style="display:none">删选区</button>
-        <button id="btnClearMicro" title="清除当前动作的微动区域">清除微动</button>
-        <button id="btnClearEyes" title="清除当前动作的眼睛范围（恢复自动找眼）">清除眼睛</button>
-      </div>
-      <div class="field">
-        <label class="field" title="关闭后当前动作不做微动"><input type="checkbox" id="chkMicroOn"> 微动</label>
-        <select id="microMode" title="微动方向">
-          <option value="sway">左右摆</option>
-          <option value="nod">上下点头</option>
-          <option value="rotate">旋转</option>
-          <option value="breath">呼吸</option>
-        </select>
-        <span>幅度</span><input type="number" id="microAmp" min="0.5" max="60" step="0.5" value="6">
-        <span>周期</span><input type="number" id="microPeriod" min="0.4" max="20" step="0.1" value="3">
-        <span>秒</span>
-      </div>
-      <div class="field">
-        <label class="field" title="开启后按下面的频率自动眨眼"><input type="checkbox" id="chkBlinkOn"> 眨眼</label>
-        <span>间隔</span>
-        <input type="number" id="blinkGapMin" min="0.3" max="30" step="0.1" value="2" style="width:56px">
-        <span>~</span>
-        <input type="number" id="blinkGapMax" min="0.4" max="60" step="0.1" value="6" style="width:56px">
-        <span>秒 · 时长</span>
-        <input type="number" id="blinkDurMin" min="0.05" max="2" step="0.01" value="0.12" style="width:62px">
-        <span>~</span>
-        <input type="number" id="blinkDurMax" min="0.06" max="3" step="0.01" value="0.30" style="width:62px">
-        <span>秒</span>
-        <label class="field" title="默认开启：新图添加眨眼后自动播放眨眼预览"><input type="checkbox" id="chkBlinkPreview" checked> 预览眨眼</label>
-        <span id="blinkSrcLabel">默认眨眼素材</span>
-        <button id="btnPickClosed" title="选择自定义闭眼素材">改眨眼素材</button>
-        <button id="btnDefaultClosed" title="恢复默认眨眼素材（按眼睛范围自动合成）">默认素材</button>
-      </div>
-      <div class="field">ax <input type="number" id="inAx" step="1"></div>
-      <div class="field">ay <input type="number" id="inAy" step="1"></div>
-      <div class="field">
-        <span>体型 s</span>
-        <input type="range" id="inSRange" min="0.02" max="8" step="0.01" value="1" style="width:82px">
-        <input type="number" id="inS" step="0.01" min="0.01" max="20" style="width:64px">
-        <button id="btnAutoFitOne" title="根据非透明区域自动匹配当前动作大小与落脚点">自动适配</button>
-        <button id="btnAutoFitAll" title="为当前角色所有动作自动适配大小与落脚点">全部适配</button>
-      </div>
-      <button id="btnToggleMatte">智能抠图</button>
-      <button id="btnResetOne">还原当前</button>
-      <button id="btnSaveTop" class="ok" title="保存当前角色的锚点、体型与抠图修改 (Ctrl+S)">保存修改</button>
-      <label class="field" id="autoSaveWrap" title="调整锚点、体型或画布后自动保存">
-        <input type="checkbox" id="chkAutoSave" checked> 自动保存
-      </label>
-      <span class="tag" id="saveStatusBadge">已保存</span>
     </div>
 
     <div class="matte-bar" id="matteBar" hidden>
@@ -495,10 +785,10 @@
         <button id="btnSampleBg" title="从四角与边缘自动采样背景色">自动采样</button>
         <button id="btnBgWhite">纯白</button>
         <button id="btnBgGreen">绿幕</button>
-        <button id="btnMatteUndo" style="display:none">撤销</button>
-        <button id="btnClearSeeds" style="display:none">清除选区</button>
+        <button id="btnMatteUndo">撤销</button>
+        <button id="btnClearSeeds">清除选区</button>
       </div>
-      <div class="field" id="brushSizeWrap" style="display:none">
+      <div class="field" id="brushSizeWrap">
         <span>画笔</span>
         <input type="range" id="matteBrush" min="4" max="80" step="2" value="18" style="width:72px">
         <span class="slider-val" id="matteBrushVal">18px</span>
@@ -555,6 +845,8 @@
     </div>
   </section>
 
+  <div class="splitter" id="splitRight" title="拖动调整预览窗格宽度（双击恢复默认）"></div>
+
   <section class="preview-pane">
     <div class="preview-tabs">
       <div class="toolbar-group">
@@ -567,43 +859,145 @@
         <button id="btnCycle">轮播</button>
       </div>
       <div class="toolbar-group">
-        <span style="color:var(--muted);font-size:12px">预览视图</span>
         <button id="btnPrevFit" class="active" title="完整显示不裁切">适应</button>
         <button id="btnPrevOut" title="缩小预览">-</button>
-        <span id="prevZoomLabel" style="min-width:42px;text-align:center">100%</span>
+        <span id="prevZoomLabel" style="min-width:36px;text-align:center;font-size:11.5px">适应</span>
         <button id="btnPrevIn" title="放大预览">+</button>
       </div>
     </div>
     <div class="preview-body">
       <canvas id="seatCanvas" width="380" height="452"></canvas>
-      <canvas id="gridCanvas" width="700" height="860" style="display:none"></canvas>
+      <canvas id="gridCanvas" width="700" height="860"></canvas>
     </div>
     <div class="export-box">
       <div class="export-actions">
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button id="btnSaveTauri" class="ok" style="display:none">保存到角色并热生效</button>
-          <button id="btnExportZip">导出角色 ZIP</button>
-          <label title="不勾选：只导出当前变体；勾选：导出当前角色的全部变体，之后调整动画只需单独更新这个包" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;user-select:none"><input type="checkbox" id="chkExportAllVariants">导出全部变体</label>
-          <button id="btnDownload" class="primary">下载 JSON</button>
-          <button id="btnCopy">复制 JSON</button>
-        </div>
-        <div style="display:flex;gap:6px">
-          <button id="btnImportText">导入文本</button>
-          <button id="btnResetAll">重置</button>
-        </div>
+        <button id="btnSaveTauri" class="ok">保存热生效</button>
+        <button id="btnExportZip" title="导出完整角色包 (.zip)">导出 ZIP</button>
+        <label class="chk-inline" title="不勾选：只导出当前变体；勾选：导出全部变体"><input type="checkbox" id="chkExportAllVariants">全变体</label>
+        <button id="btnDownload" class="primary" title="下载 character.json">下载 JSON</button>
+        <button id="btnOpenJsonModal" title="查看、复制或粘贴导入 character.json / POSE_LAYOUT 文本">JSON 文本…</button>
+        <button id="btnResetAll" title="恢复本角色初始参数">重置</button>
       </div>
-      <div class="export-dir-row">
-        <span class="export-dir-text" id="exportDirLabel" title="未设置默认导出路径">默认导出路径：未设置（保存时手动选择）</span>
-        <div style="display:flex;gap:4px;flex-shrink:0">
-          <button id="btnSetExportDir" title="设置导出 ZIP/JSON 时的默认起始文件夹">设置默认路径</button>
-          <button id="btnClearExportDir" title="清除默认导出路径" style="display:none">清除</button>
-        </div>
+      <div class="export-meta-row">
+        <span class="export-dir-text" id="exportDirLabel" title="未设置默认导出路径">默认导出路径：未设置</span>
+        <button id="btnSetExportDir" title="设置导出 ZIP/JSON 时的默认起始文件夹">设路径</button>
+        <button id="btnClearExportDir" title="清除默认导出路径">×</button>
+        <span class="toast" id="toast" title="已就绪">已就绪</span>
       </div>
-      <textarea id="outBox" spellcheck="false" placeholder="实时生成的 character.json；也可粘贴 character.json 或旧版 POSE_LAYOUT 后点「导入文本」"></textarea>
-      <div class="toast" id="toast">已就绪：支持自由缩放、智能抠图羽化、重名自动处理与 JSON/ZIP 导入导出</div>
     </div>
   </section>
 </main>
+
+<div class="modal-mask" id="jsonModal" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <span>JSON 文本查看 / 导入导出</span>
+      <button id="btnJsonCloseX">✕</button>
+    </div>
+    <div class="modal-body">
+      <textarea id="outBox" spellcheck="false" placeholder="实时生成的 character.json；也可粘贴 character.json 或旧版 POSE_LAYOUT 后点「导入文本」"></textarea>
+    </div>
+    <div class="modal-foot" style="justify-content:space-between;align-items:center">
+      <div style="display:flex;gap:6px;align-items:center">
+        <button id="btnCopy">复制 JSON</button>
+        <button id="btnImportText" class="primary">导入文本</button>
+        <span class="json-resize-hint">右下角可拖动调整大小</span>
+      </div>
+      <button id="btnJsonClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="actionPropsModal" hidden>
+  <div class="modal-box" style="width:min(640px,100%)">
+    <div class="modal-head">
+      <span id="apTitle">动作属性</span>
+      <button id="btnApCloseX">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="ap-grid">
+        <label class="ap-field">动作 ID（英文/数字/-/_，改后自动同步全部引用）
+          <input type="text" id="apId" placeholder="例如: dance 或 drink_coffee">
+        </label>
+        <label class="ap-field">动作名称
+          <input type="text" id="apLabel" placeholder="例如: 喝咖啡">
+        </label>
+        <label class="ap-field">动作分类
+          <select id="apCat">
+            <option value="idle">日常循环（idle）</option>
+            <option value="oneshot">偶发短动作（oneshot）</option>
+            <option value="trigger">仅事件触发（trigger）</option>
+          </select>
+        </label>
+        <label class="ap-field">多帧播放模式
+          <select id="apPlayback">
+            <option value="loop">循环播放（loop）</option>
+            <option value="pingpong">往返播放（pingpong）</option>
+            <option value="once">单次停在末帧（once）</option>
+          </select>
+        </label>
+        <label class="ap-field">默认帧间隔（秒）
+          <input type="number" id="apFrameDur" min="0.02" max="5" step="0.02" value="0.24">
+        </label>
+        <label class="ap-field">当前帧独立间隔（秒，留空跟随默认）
+          <input type="number" id="apCurFrameDur" min="0.02" max="5" step="0.02" placeholder="跟随默认">
+        </label>
+        <label class="ap-field">停留时长（秒，最小 ~ 最大）
+          <div class="ap-inline">
+            <input type="number" id="apDwellMin" min="1" max="3600" step="1" style="width:76px">
+            <span>~</span>
+            <input type="number" id="apDwellMax" min="2" max="3600" step="1" style="width:76px">
+          </div>
+        </label>
+        <label class="ap-field">当前帧体型 s / 锚点 (ax, ay)
+          <div class="ap-inline">
+            <input type="number" id="apS" min="0.01" max="20" step="0.01" style="width:66px" title="体型缩放 s">
+            <input type="number" id="apAx" step="1" style="width:62px" title="锚点 X">
+            <input type="number" id="apAy" step="1" style="width:62px" title="着地锚点 Y">
+          </div>
+        </label>
+      </div>
+      <div class="ap-section-title">动作素材帧（可排序 / 删帧 / 追加）</div>
+      <div class="ap-frames" id="apFrameList"></div>
+      <div class="ap-inline" style="margin-top:6px">
+        <button id="apBtnReplaceFrame">替换当前帧图片</button>
+        <button id="apBtnImportFrame">追加图片帧</button>
+      </div>
+      <div class="ap-grid" style="margin-top:10px;margin-bottom:4px">
+        <div class="ap-field">闭眼帧素材 / 模式
+          <div class="ap-inline">
+            <select id="apBlinkMode" style="width:110px">
+              <option value="auto">自动眼框</option>
+              <option value="frame">自定义闭眼图</option>
+              <option value="off">关闭眨眼</option>
+            </select>
+            <button id="apBtnPickClosed">选闭眼图…</button>
+            <button id="apBtnClearClosed">清除</button>
+          </div>
+          <span id="apClosedInfo" style="font-size:11px;color:var(--muted)">无</span>
+        </div>
+        <div class="ap-field">投掷物素材（超时投掷用）
+          <div class="ap-inline">
+            <button id="apBtnPickProj">选道具图…</button>
+            <button id="apBtnClearProj">清除</button>
+            <span>发射帧</span><input type="number" id="apProjLaunch" min="0" step="1" style="width:52px" value="0">
+          </div>
+          <span id="apProjInfo" style="font-size:11px;color:var(--muted)">无</span>
+        </div>
+      </div>
+      <div class="ap-section-title">绑定到系统交互事件</div>
+      <div class="ap-bind-grid" id="apBindingsGrid"></div>
+      <div class="err-hint" id="apErr"></div>
+    </div>
+    <div class="modal-foot" style="justify-content:space-between">
+      <button id="apDeleteAct" class="danger">删除动作</button>
+      <div style="display:flex;gap:8px">
+        <button id="apCancel">取消</button>
+        <button id="apSave" class="primary">保存属性</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <div class="modal-mask" id="guideModal" hidden>
   <div class="modal-box">
@@ -648,6 +1042,24 @@
     <div class="modal-foot">
       <button id="btnRenameCancel">取消</button>
       <button class="primary" id="btnRenameOk">确认重命名</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="newCharModal" hidden>
+  <div class="modal-box" style="width:min(400px,100%)">
+    <div class="modal-head">
+      <span>新增角色</span>
+      <button id="btnNewCharCloseX">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="margin-bottom:6px;color:var(--muted)">请输入新角色显示名称（下一步选择至少一张初始图片，并自动附带「清凉·光脚」三个基础动作）：</div>
+      <input type="text" id="newCharInput" style="width:100%;padding:7px 10px" placeholder="例如：小蓝猫">
+      <div class="err-hint" id="newCharErr"></div>
+    </div>
+    <div class="modal-foot">
+      <button id="btnNewCharCancel">取消</button>
+      <button class="primary" id="btnNewCharOk">选择图片并创建</button>
     </div>
   </div>
 </div>
