@@ -23,9 +23,8 @@ src-tauri/debug_err.log
 android/*.jks
 android/keystore.properties
 
-# 运行期生成的配置与本地打包产物（安装包/压缩包/更新清单都不入库）
+# 运行期生成的配置
 release/*/pet.ini
-release/
 
 # 系统文件
 .DS_Store

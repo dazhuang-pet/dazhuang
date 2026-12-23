@@ -26,9 +26,9 @@ const LOAD_TIMEOUT_MS = 15000;
 const FETCH_TIMEOUT_MS = 20000;
 const MAX_FRAMES = 300;
 const MAX_DIM = 4096;
-const MAX_TOTAL_PIXELS = 48 * 1024 * 1024; // 全部帧像素总和
+const MAX_TOTAL_PIXELS = 96 * 1024 * 1024; // 全部帧缩放后像素总和
 const MAX_BLOB_BYTES = 64 * 1024 * 1024;
-const MAX_CANVAS_DIM = 2048; // 静图落 canvas 时的边长上限（等比缩小）
+const MAX_CANVAS_DIM = 1024; // 单帧/动图帧落 canvas 时的边长上限（等比缩小，防内存暴涨与巨图闪烁）
 
 function loadImageElement(url, timeoutMs = LOAD_TIMEOUT_MS) {
   return new Promise(resolve => {
@@ -57,16 +57,36 @@ function loadImageElement(url, timeoutMs = LOAD_TIMEOUT_MS) {
 /**
  * 解码单个 Blob（用于浏览器内本地选文件 / 解压 ZIP）
  */
+function sniffAnimatedMime(bytes) {
+  if (!bytes || bytes.length < 12) return '';
+  if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+    && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) {
+    return 'image/webp';
+  }
+  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38
+    && (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61) {
+    return 'image/gif';
+  }
+  return '';
+}
+
 export async function decodeBlobMedia(blob, fileName = '') {
   if (!blob || blob.size > MAX_BLOB_BYTES) return null;
-  const mime = (blob && blob.type && blob.type !== 'application/octet-stream')
+  let mime = (blob && blob.type && blob.type !== 'application/octet-stream')
     ? blob.type
     : (ANIM_EXT_MIME[extOf(fileName)] || '');
+  let buf = null;
+  if (!mime && typeof ImageDecoder !== 'undefined') {
+    try {
+      const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+      mime = sniffAnimatedMime(head);
+    } catch (_) {}
+  }
   if (mime && typeof ImageDecoder !== 'undefined' && (mime === 'image/gif' || mime === 'image/webp' || mime === 'image/apng')) {
     try {
       const supported = await ImageDecoder.isTypeSupported(mime);
       if (supported) {
-        const buf = await blob.arrayBuffer();
+        buf = buf || await blob.arrayBuffer();
         const decoder = new ImageDecoder({ data: buf, type: mime });
         let timedOut = false;
         const decodeTimer = setTimeout(() => {
@@ -75,6 +95,9 @@ export async function decodeBlobMedia(blob, fileName = '') {
         }, LOAD_TIMEOUT_MS);
         try {
           await decoder.tracks.ready;
+          if (decoder.completed && typeof decoder.completed.then === 'function') {
+            await decoder.completed.catch(() => {});
+          }
           const track = decoder.tracks.selectedTrack;
           const count = track ? track.frameCount : 0;
           if (count >= 1 && count <= MAX_FRAMES) {
@@ -87,16 +110,18 @@ export async function decodeBlobMedia(blob, fileName = '') {
               try {
                 const fw = vf.displayWidth || vf.codedWidth;
                 const fh = vf.displayHeight || vf.codedHeight;
-                totalPixels += fw * fh;
-                if (fw > MAX_DIM || fh > MAX_DIM || totalPixels > MAX_TOTAL_PIXELS) {
+                if (fw > MAX_DIM || fh > MAX_DIM) {
                   overLimit = true;
                   break;
                 }
-                const k = count === 1
-                  ? Math.min(1, MAX_CANVAS_DIM / Math.max(1, fw), MAX_CANVAS_DIM / Math.max(1, fh))
-                  : 1;
+                const k = Math.min(1, MAX_CANVAS_DIM / Math.max(1, fw), MAX_CANVAS_DIM / Math.max(1, fh));
                 const dw = Math.max(1, Math.round(fw * k));
                 const dh = Math.max(1, Math.round(fh * k));
+                totalPixels += dw * dh;
+                if (totalPixels > MAX_TOTAL_PIXELS) {
+                  overLimit = true;
+                  break;
+                }
                 w = w || dw;
                 h = h || dh;
                 const canvas = makeFrameCanvas(vf, dw, dh);
@@ -106,8 +131,8 @@ export async function decodeBlobMedia(blob, fileName = '') {
                 vf.close(); // 异常路径也释放帧（M19）
               }
             }
-            if (!overLimit && !timedOut && frames.length) {
-              return { animated: count > 1, mime, width: w, height: h, frames };
+            if ((!overLimit && !timedOut && frames.length) || frames.length >= 2) {
+              return { animated: frames.length > 1, mime, width: w, height: h, frames };
             }
             // 超限/超时/无帧：落到下方静图路径，至少显示首帧
           }

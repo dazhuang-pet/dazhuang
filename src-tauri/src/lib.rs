@@ -485,7 +485,7 @@ fn apply_switches(state: &AppState, text: &str) {
     state
         .shot_enabled
         .store(ini_bool(text, "shot_enabled", false), Ordering::Relaxed);
-    let pin = ini_bool(text, "pin_topmost", false);
+    let pin = ini_bool(text, "pin_topmost", true);
     state.pin_topmost.store(pin, Ordering::Relaxed);
     state
         .follow_on
@@ -510,6 +510,25 @@ fn hide_panel_restore(app: &AppHandle) {
         .fetch_add(1, Ordering::SeqCst)
         + 1;
     if let Some(panel) = app.get_webview_window("panel") {
+        // 记忆标准设置窗口外框尺寸与位置：所有隐藏路径（X/Esc/关闭按钮）统一在此保存，
+        // 外框与 apply_rect_on_window 的外框口径一致，避免标题栏高度逐次吞掉高度
+        if panel.is_visible().unwrap_or(false)
+            && !panel.is_maximized().unwrap_or(false)
+            && !panel.is_minimized().unwrap_or(false)
+        {
+            let sf = panel.scale_factor().unwrap_or(1.0).max(0.5);
+            if let (Ok(sz), Ok(pos)) = (panel.outer_size(), panel.outer_position()) {
+                if pos.x > -10000 && pos.y > -10000 {
+                let st = app.state::<AppState>();
+                let mut txt = config::read(st.cfg_path());
+                txt = config::ini_set(&txt, "pet", "panel_w", &format!("{:.0}", (sz.width as f64 / sf).max(680.0)));
+                txt = config::ini_set(&txt, "pet", "panel_h", &format!("{:.0}", (sz.height as f64 / sf).max(520.0)));
+                txt = config::ini_set(&txt, "pet", "panel_x", &format!("{}", pos.x));
+                txt = config::ini_set(&txt, "pet", "panel_y", &format!("{}", pos.y));
+                let _ = config::write(st.cfg_path(), &txt);
+                }
+            }
+        }
         let _ = panel.hide();
         let h = app.clone();
         std::thread::spawn(move || {
@@ -644,7 +663,18 @@ fn save_config(app: AppHandle, state: State<AppState>, text: String) -> Result<(
     let _ = &app;
     // 保存失败回传前端，不再静默吞掉（只读/杀软拦截时用户能看到提示）；
     // 先写盘完成再递增 config_gen，避免 quit 线程抢在写盘完成前 exit(0)。
-    let res = config::write(state.cfg_path(), &text);
+    // 桌宠定时落盘（如陪伴统计/位置保存）不持有面板窗口几何字段：
+    // 若 incoming text 缺失 panel_w/h/x/y，保留磁盘现有值，防止跨屏记忆的设置窗口位置被抹掉
+    let mut final_text = text;
+    let existing = config::read(state.cfg_path());
+    for key in ["panel_w", "panel_h", "panel_x", "panel_y"] {
+        if config::ini_get(&final_text, "pet", key).is_none() {
+            if let Some(val) = config::ini_get(&existing, "pet", key) {
+                final_text = config::ini_set(&final_text, "pet", key, &val);
+            }
+        }
+    }
+    let res = config::write(state.cfg_path(), &final_text);
     state.config_gen.fetch_add(1, Ordering::SeqCst);
     res
 }
@@ -1189,15 +1219,51 @@ async fn open_panel(app: AppHandle, state: State<'_, AppState>, page: String) ->
     let margin = 4.0 * cs;
     let max_pw_log = ((ww - margin * 2.0) / cs).max(320.0);
     let max_ph_log = ((wh - margin * 2.0) / cs).max(360.0);
-    let pw_log = 664.0f64.min(max_pw_log);
-    let ph_log = 744.0f64.min(max_ph_log);
-    let pw = pw_log * cs;
-    let ph = ph_log * cs;
+    let cfg_text = config::read(state.cfg_path());
+    let saved_w = config::ini_get(&cfg_text, "pet", "panel_w").and_then(|s| s.parse::<f64>().ok());
+    let saved_h = config::ini_get(&cfg_text, "pet", "panel_h").and_then(|s| s.parse::<f64>().ok());
+    let saved_x = config::ini_get(&cfg_text, "pet", "panel_x")
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|v| *v > -10000.0 && *v < 50000.0);
+    let saved_y = config::ini_get(&cfg_text, "pet", "panel_y")
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|v| *v > -10000.0 && *v < 50000.0);
+    let has_saved_pos = saved_x.is_some() && saved_y.is_some();
+    let all_mons = pet.as_ref().map(|p| collect_monitors(p)).unwrap_or_default();
+    let est_w = saved_w.unwrap_or(780.0).max(680.0);
+    // 默认高度加高到外观页基本一屏放下、尽量不滚动；小屏由下方工作区钳制不超屏
+    let est_h = saved_h.unwrap_or(860.0).max(520.0);
+    let target_mon = if has_saved_pos {
+        if let (Some(sx), Some(sy)) = (saved_x, saved_y) {
+            all_mons.iter().find(|m| {
+                let cx = sx + est_w * m.scale * 0.5;
+                let cy = sy + est_h * m.scale * 0.5;
+                cx >= m.x && cx < m.x + m.w && cy >= m.y && cy < m.y + m.h
+            }).or_else(|| all_mons.iter().find(|m| {
+                sx >= m.x - 16.0 && sx < m.x + m.w + 16.0 && sy >= m.y - 16.0 && sy < m.y + m.h + 16.0
+            }))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let target_mon_scale = target_mon.map(|m| m.scale).unwrap_or(cs);
+    let target_max_pw_log = target_mon
+        .map(|m| ((m.work_w - margin * 2.0) / m.scale).max(680.0))
+        .unwrap_or(max_pw_log);
+    let target_max_ph_log = target_mon
+        .map(|m| ((m.work_h - margin * 2.0) / m.scale).max(520.0))
+        .unwrap_or(max_ph_log);
+    let pw_log = est_w.min(target_max_pw_log);
+    let ph_log = est_h.min(target_max_ph_log);
+    let pw = pw_log * target_mon_scale;
+    let ph = ph_log * target_mon_scale;
 
-    let mut px = wx + (ww - pw) * 0.5;
-    let mut py = wy + (wh - ph) * 0.5;
+    let mut px = saved_x.unwrap_or(wx + (ww - pw) * 0.5);
+    let mut py = saved_y.unwrap_or(wy + (wh - ph) * 0.5);
 
-    if let Some(p) = pet.as_ref() {
+    if !has_saved_pos { if let Some(p) = pet.as_ref() {
         let div = if cfg!(windows) {
             1.0
         } else {
@@ -1227,12 +1293,21 @@ async fn open_panel(app: AppHandle, state: State<'_, AppState>, page: String) ->
         }
     }
 
-    let min_x = wx + margin;
-    let max_x = (wx + ww - pw - margin).max(min_x);
-    let min_y = wy + margin;
-    let max_y = (wy + wh - ph - margin).max(min_y);
-    px = px.clamp(min_x, max_x);
-    py = py.clamp(min_y, max_y);
+    }
+    // 已保存位置若仍落在任一显示器工作区内则原样保留（多屏记忆），否则钳制到桌宠所在屏
+    let saved_on_screen = has_saved_pos && all_mons.iter().any(|m| {
+        let ix = (px + pw).min(m.work_x + m.work_w) - px.max(m.work_x);
+        let iy = (py + ph).min(m.work_y + m.work_h) - py.max(m.work_y);
+        ix >= 100.0 && iy >= 40.0
+    });
+    if !saved_on_screen {
+        let min_x = wx + margin;
+        let max_x = (wx + ww - pw - margin).max(min_x);
+        let min_y = wy + margin;
+        let max_y = (wy + wh - ph - margin).max(min_y);
+        px = px.clamp(min_x, max_x);
+        py = py.clamp(min_y, max_y);
+    }
 
     state.panel_hide_gen.fetch_add(1, Ordering::SeqCst);
     let panel = if let Some(p) = app.get_webview_window("panel") {
@@ -1242,10 +1317,13 @@ async fn open_panel(app: AppHandle, state: State<'_, AppState>, page: String) ->
         let build_once = || {
             WebviewWindowBuilder::new(&app, "panel", WebviewUrl::App(url.clone().into()))
                 .title("大壮 · 设置")
-                .transparent(true)
-                .decorations(false)
-                .shadow(false)
-                .resizable(false)
+                .transparent(false)
+                .decorations(true)
+                .shadow(true)
+                .resizable(true)
+                .maximizable(true)
+                .minimizable(true)
+                .min_inner_size(680.0, 520.0)
                 .skip_taskbar(false)
                 .always_on_top(false)
                 .focused(true)
@@ -1385,6 +1463,12 @@ fn register_hotkey(app: AppHandle, state: State<AppState>, accel: String) -> boo
 }
 
 #[tauri::command]
+fn get_autostart(app: AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
 fn set_autostart(app: AppHandle, on: bool) -> bool {
     use tauri_plugin_autostart::ManagerExt;
     let manager = app.autolaunch();
@@ -1479,24 +1563,22 @@ fn list_characters(state: State<AppState>) -> Vec<characters::CharacterEntry> {
 #[tauri::command]
 async fn import_character_folder(
     app: AppHandle,
+    window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<Option<characters::CharacterEntry>, String> {
     let app_c = app.clone();
+    let win_c = window.clone();
     let picked = tauri::async_runtime::spawn_blocking(move || {
-        let mut builder = app_c
+        let builder = app_c
             .dialog()
             .file()
-            .set_title("选择角色文件夹（含 character.json 或纯图片目录）");
-        if let Some(panel) = app_c.get_webview_window("panel") {
-            builder = builder.set_parent(&panel);
-        }
+            .set_title("选择角色文件夹（含 character.json 或纯图片目录）")
+            .set_parent(&win_c);
         builder.blocking_pick_folder()
     })
     .await
     .map_err(|e| e.to_string())?;
-    if let Some(panel) = app.get_webview_window("panel") {
-        let _ = panel.set_focus();
-    }
+    let _ = window.set_focus();
     let Some(fp) = picked else {
         return Ok(None);
     };
@@ -1514,25 +1596,23 @@ async fn import_character_folder(
 #[tauri::command]
 async fn import_character_zip(
     app: AppHandle,
+    window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<Option<characters::CharacterEntry>, String> {
     let app_c = app.clone();
+    let win_c = window.clone();
     let picked = tauri::async_runtime::spawn_blocking(move || {
-        let mut builder = app_c
+        let builder = app_c
             .dialog()
             .file()
             .set_title("选择角色包 (.zip / .deskboy)")
-            .add_filter("角色压缩包", &["zip", "deskboy"]);
-        if let Some(panel) = app_c.get_webview_window("panel") {
-            builder = builder.set_parent(&panel);
-        }
+            .add_filter("角色压缩包", &["zip", "deskboy"])
+            .set_parent(&win_c);
         builder.blocking_pick_file()
     })
     .await
     .map_err(|e| e.to_string())?;
-    if let Some(panel) = app.get_webview_window("panel") {
-        let _ = panel.set_focus();
-    }
+    let _ = window.set_focus();
     let Some(fp) = picked else {
         return Ok(None);
     };
@@ -1575,7 +1655,9 @@ async fn create_character(
     };
     let mut paths = Vec::new();
     for fp in fps {
-        paths.push(fp.into_path().map_err(|e| e.to_string())?);
+        let pb = fp.into_path().map_err(|e| e.to_string())?;
+        characters::allow_picked_action_path(&pb);
+        paths.push(pb);
     }
     let chars_dir = state.chars_dir().clone();
     let entry = tauri::async_runtime::spawn_blocking(move || {
@@ -1607,12 +1689,9 @@ async fn pick_action_files(
                 Some(fps) => {
                     let mut out = Vec::new();
                     for fp in fps {
-                        out.push(
-                            fp.into_path()
-                                .map_err(|e| e.to_string())?
-                                .to_string_lossy()
-                                .to_string(),
-                        );
+                        let pb = fp.into_path().map_err(|e| e.to_string())?;
+                        characters::allow_picked_action_path(&pb);
+                        out.push(pb.to_string_lossy().to_string());
                     }
                     Ok(out)
                 }
@@ -1620,11 +1699,11 @@ async fn pick_action_files(
             }
         } else {
             match builder.blocking_pick_file() {
-                Some(fp) => Ok(vec![fp
-                    .into_path()
-                    .map_err(|e| e.to_string())?
-                    .to_string_lossy()
-                    .to_string()]),
+                Some(fp) => {
+                    let pb = fp.into_path().map_err(|e| e.to_string())?;
+                    characters::allow_picked_action_path(&pb);
+                    Ok(vec![pb.to_string_lossy().to_string()])
+                }
                 None => Ok(Vec::new()),
             }
         }
@@ -2036,6 +2115,10 @@ async fn open_calibrator(app: AppHandle, state: State<'_, AppState>, char_id: Op
     };
     let build_once = || {
         WebviewWindowBuilder::new(&app, "calibrator", WebviewUrl::App(url.clone().into()))
+            // Windows 上 Tauri 默认接管 WebView2 拖放生成 DragDropEvent，
+            // 会拦截前端 HTML5 拖放（动作列表拖拽排序、画布拖入文件均显示禁止光标）；
+            // 角色助手只用 HTML5 拖放，不用 Tauri 拖放事件，必须关掉默认处理器。
+            .disable_drag_drop_handler()
             .title("DeskBoy · 角色助手")
             .transparent(false)
             .decorations(true)
@@ -2311,12 +2394,17 @@ async fn start_shot(app: AppHandle, state: State<'_, AppState>) -> Result<bool, 
 }
 
 #[tauri::command]
-fn take_shot_data(state: State<AppState>) -> Option<serde_json::Value> {
+fn take_shot_data(window: WebviewWindow, state: State<AppState>) -> Option<serde_json::Value> {
+    let monitors: Vec<serde_json::Value> = collect_monitors_cached(&window, Some(&state))
+        .into_iter()
+        .map(|m| serde_json::json!({ "x": m.x, "y": m.y, "w": m.w, "h": m.h }))
+        .collect();
     state.shot.lock().ok().and_then(|s| {
         s.as_ref().map(|d| {
             serde_json::json!({
                 "seq": d.seq, "w": d.w, "h": d.h, "x": d.x, "y": d.y,
-                "monX": d.mon_x, "monY": d.mon_y, "monW": d.mon_w, "monH": d.mon_h
+                "monX": d.mon_x, "monY": d.mon_y, "monW": d.mon_w, "monH": d.mon_h,
+                "monitors": monitors
             })
         })
     })
@@ -2363,12 +2451,19 @@ fn serve_shot_protocol(
     state: &AppState,
     req: tauri::http::Request<Vec<u8>>,
 ) -> tauri::http::Response<Vec<u8>> {
-    if req.method() == tauri::http::Method::OPTIONS {
-        return tauri::http::Response::builder()
-            .status(204)
-            .header("Access-Control-Allow-Origin", "*")
+    let cors_origin = characters::allowed_cors_origin(&req);
+    let with_cors = |mut b: tauri::http::response::Builder| {
+        b = b
             .header("Access-Control-Allow-Methods", "GET, OPTIONS")
-            .header("Access-Control-Allow-Headers", "*")
+            .header("Access-Control-Allow-Headers", "Content-Type")
+            .header("Vary", "Origin");
+        if let Some(origin) = cors_origin {
+            b = b.header("Access-Control-Allow-Origin", origin);
+        }
+        b
+    };
+    if req.method() == tauri::http::Method::OPTIONS {
+        return with_cors(tauri::http::Response::builder().status(204))
             .body(Vec::new())
             .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()));
     }
@@ -2379,29 +2474,83 @@ fn serve_shot_protocol(
         .and_then(|g| g.as_ref().map(|s| Arc::clone(&s.bmp)))
         .filter(|b| !b.is_empty());
     match bmp_arc {
-        Some(arc) => tauri::http::Response::builder()
-            .status(200)
-            .header("Content-Type", "image/bmp")
-            .header("Access-Control-Allow-Origin", "*")
-            .header("Cache-Control", "no-store")
-            .body((*arc).clone())
-            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
-        None => tauri::http::Response::builder()
-            .status(404)
-            .header("Content-Type", "text/plain; charset=utf-8")
-            .header("Access-Control-Allow-Origin", "*")
-            .body(b"no shot".to_vec())
-            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+        Some(arc) => with_cors(
+            tauri::http::Response::builder()
+                .status(200)
+                .header("Content-Type", "image/bmp")
+                .header("Cache-Control", "no-store"),
+        )
+        .body((*arc).clone())
+        .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+        None => with_cors(
+            tauri::http::Response::builder()
+                .status(404)
+                .header("Content-Type", "text/plain; charset=utf-8"),
+        )
+        .body(b"no shot".to_vec())
+        .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
     }
 }
 
 // ---------- 圆环快捷菜单 ----------
+fn validate_open_target(raw: &str) -> Result<(), String> {
+    if raw.is_empty() {
+        return Err("路径为空".to_string());
+    }
+    if raw.chars().any(|c| c == '\0' || c == '\r' || c == '\n') {
+        return Err("路径包含非法字符".to_string());
+    }
+    let lower = raw.to_ascii_lowercase();
+    let is_windows_drive = raw.len() >= 3
+        && raw.as_bytes()[0].is_ascii_alphabetic()
+        && raw.as_bytes()[1] == b':'
+        && matches!(raw.as_bytes()[2], b'\\' | b'/');
+    if !is_windows_drive {
+        if let Some(colon) = raw.find(':') {
+            let scheme = &lower[..colon];
+            let valid_scheme_chars = !scheme.is_empty()
+                && scheme.as_bytes()[0].is_ascii_alphabetic()
+                && scheme
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'));
+            if valid_scheme_chars {
+                if !matches!(scheme, "http" | "https") {
+                    return Err("仅支持打开 http/https 网址或本地文件".to_string());
+                }
+                let rest = if scheme == "http" {
+                    &raw[4..]
+                } else {
+                    &raw[5..]
+                };
+                let after_slashes = rest
+                    .strip_prefix("://")
+                    .ok_or_else(|| "网址格式无效".to_string())?;
+                let host = after_slashes
+                    .split(['/', '?', '#'])
+                    .next()
+                    .unwrap_or("")
+                    .trim();
+                if host.is_empty() {
+                    return Err("网址缺少有效域名".to_string());
+                }
+                return Ok(());
+            }
+        }
+    }
+    // 本地路径：拒绝 UNC 网络共享路径，避免触发 SMB 凭据泄露
+    if raw.starts_with(r"\\") || raw.starts_with("//") {
+        return Err("不支持直接打开网络共享路径".to_string());
+    }
+    if !Path::new(raw).exists() {
+        return Err("目标文件或文件夹不存在".to_string());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn open_path(path: String) -> Result<(), String> {
     let p = path.trim();
-    if p.is_empty() {
-        return Err("路径为空".to_string());
-    }
+    validate_open_target(p)?;
     #[cfg(windows)]
     {
         // 先走 ShellExecute：网址、文件、文件夹都交给系统关联程序，
@@ -3210,8 +3359,7 @@ fn spawn_follow(app: AppHandle) {
             // 之后用户切到任何新窗口都会再误报一次 gone，把新窗口误判为
             // 「掉落后不自动跳过去」的目标，吸附跟随就此卡死
             prev_fg_id = fg_id;
-            let (rect, work, is_taskbar) = if gone {
-                let pm = pet_mr.as_ref().unwrap();
+            let (rect, work, is_taskbar) = if let (true, Some(pm)) = (gone, pet_mr.as_ref()) {
                 let work = WorkRect { x: pm.work_x, y: pm.work_y, w: pm.work_w, h: pm.work_h };
                 ((pm.work_x, pm.work_y + pm.work_h, pm.work_w, 2.0), work, true)
             } else if let Some(info) = fg {
@@ -3544,6 +3692,7 @@ pub fn run() {
             set_panel_prefill,
             take_panel_prefill,
             register_hotkey,
+            get_autostart,
             set_autostart,
             check_update,
             download_update,
@@ -3629,6 +3778,9 @@ pub fn run() {
                 if !manager.is_enabled().unwrap_or(false) {
                     let _ = manager.enable();
                 }
+                let actual = if manager.is_enabled().unwrap_or(false) { "1" } else { "0" };
+                let updated = config::ini_set(&text, "pet", "autostart", actual);
+                let _ = config::write(&path, &updated);
             }
             spawn_poller(handle.clone());
             spawn_follow(handle.clone());

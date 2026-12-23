@@ -285,25 +285,40 @@ fn has_allowed_ext(path: &Path, allow: &[&str]) -> bool {
         .unwrap_or(false)
 }
 
+pub fn allowed_cors_origin(req: &tauri::http::Request<Vec<u8>>) -> Option<&'static str> {
+    let origin = req.headers().get("origin")?.to_str().ok()?;
+    match origin {
+        "http://tauri.localhost" => Some("http://tauri.localhost"),
+        "https://tauri.localhost" => Some("https://tauri.localhost"),
+        "tauri://localhost" => Some("tauri://localhost"),
+        "http://localhost:1420" => Some("http://localhost:1420"),
+        _ => None,
+    }
+}
+
 fn protocol_response(
     status: u16,
     content_type: &str,
     body: Vec<u8>,
     cache_immutable: bool,
+    cors_origin: Option<&'static str>,
 ) -> tauri::http::Response<Vec<u8>> {
     let cc = if status == 200 && cache_immutable {
         "public, max-age=31536000, immutable"
     } else {
         "no-cache"
     };
-    tauri::http::Response::builder()
+    let mut b = tauri::http::Response::builder()
         .status(status)
         .header("Content-Type", content_type)
-        .header("Access-Control-Allow-Origin", "*")
         .header("Access-Control-Allow-Methods", "GET, OPTIONS")
-        .header("Access-Control-Allow-Headers", "*")
-        .header("Cache-Control", cc)
-        .body(body)
+        .header("Access-Control-Allow-Headers", "Content-Type")
+        .header("Vary", "Origin")
+        .header("Cache-Control", cc);
+    if let Some(origin) = cors_origin {
+        b = b.header("Access-Control-Allow-Origin", origin);
+    }
+    b.body(body)
         .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
 }
 
@@ -311,8 +326,9 @@ pub fn serve_protocol(
     root: &Path,
     req: tauri::http::Request<Vec<u8>>,
 ) -> tauri::http::Response<Vec<u8>> {
+    let cors_origin = allowed_cors_origin(&req);
     if req.method() == tauri::http::Method::OPTIONS {
-        return protocol_response(204, "text/plain", Vec::new(), false);
+        return protocol_response(204, "text/plain", Vec::new(), false, cors_origin);
     }
     let has_rev_query = req
         .uri()
@@ -325,7 +341,7 @@ pub fn serve_protocol(
     let rel_raw = percent_decode(parts.next().unwrap_or(""));
 
     if !is_valid_id(&char_id) || rel_raw.is_empty() {
-        return protocol_response(400, "text/plain; charset=utf-8", b"bad character path".to_vec(), false);
+        return protocol_response(400, "text/plain; charset=utf-8", b"bad character path".to_vec(), false, cors_origin);
     }
 
     let mut clean_rel = PathBuf::new();
@@ -334,27 +350,27 @@ pub fn serve_protocol(
             continue;
         }
         if seg == ".." || seg.contains(':') {
-            return protocol_response(403, "text/plain; charset=utf-8", b"forbidden".to_vec(), false);
+            return protocol_response(403, "text/plain; charset=utf-8", b"forbidden".to_vec(), false, cors_origin);
         }
         clean_rel.push(seg);
     }
 
     let Ok(base) = root.join(&char_id).canonicalize() else {
-        return protocol_response(404, "text/plain; charset=utf-8", b"character not found".to_vec(), false);
+        return protocol_response(404, "text/plain; charset=utf-8", b"character not found".to_vec(), false, cors_origin);
     };
     let Ok(target) = base.join(&clean_rel).canonicalize() else {
-        return protocol_response(404, "text/plain; charset=utf-8", b"asset not found".to_vec(), false);
+        return protocol_response(404, "text/plain; charset=utf-8", b"asset not found".to_vec(), false, cors_origin);
     };
     if !target.starts_with(&base) || !target.is_file() {
-        return protocol_response(403, "text/plain; charset=utf-8", b"forbidden".to_vec(), false);
+        return protocol_response(403, "text/plain; charset=utf-8", b"forbidden".to_vec(), false, cors_origin);
     }
     if !has_allowed_ext(&target, ALLOWED_EXTS) {
-        return protocol_response(403, "text/plain; charset=utf-8", b"unsupported file type".to_vec(), false);
+        return protocol_response(403, "text/plain; charset=utf-8", b"unsupported file type".to_vec(), false, cors_origin);
     }
 
     match fs::read(&target) {
-        Ok(bytes) => protocol_response(200, content_type_for(&target), bytes, has_rev_query),
-        Err(_) => protocol_response(404, "text/plain; charset=utf-8", b"read failed".to_vec(), false),
+        Ok(bytes) => protocol_response(200, content_type_for(&target), bytes, has_rev_query, cors_origin),
+        Err(_) => protocol_response(404, "text/plain; charset=utf-8", b"read failed".to_vec(), false, cors_origin),
     }
 }
 
@@ -391,7 +407,7 @@ fn collect_override_files_and_mtime_rec(
                 .modified()
                 .ok()
                 .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_secs())
+                .map(|d| d.as_millis() as u64)
                 .unwrap_or(0);
             if mt > *max_mtime {
                 *max_mtime = mt;
@@ -809,7 +825,8 @@ pub fn auto_generate_manifest(
             "anchorX": 284,
             "anchorY": 496,
             "headTopY": 125,
-            "feetY": 605
+            "feetY": 605,
+            "effectiveH": 480
         },
         "variants": variants,
         "bindings": serde_json::Value::Object(bindings),
@@ -1078,7 +1095,7 @@ fn sanitize_manifest_assets(stage_dir: &Path, manifest: &mut serde_json::Value) 
         .to_string();
     if resolve_existing_rel(&cur_avatar).is_none() {
         let replacement = fallback_by_basename(&cur_avatar)
-            .or(first_action_file)
+            .or(first_action_file.clone())
             .or_else(|| all_images.first().map(|(rel, _)| rel.clone()));
         if let Some(av) = replacement {
             if let Some(obj) = manifest.as_object_mut() {
@@ -1256,31 +1273,37 @@ pub fn import_from_folder(root: &Path, src_dir: &Path) -> Result<CharacterEntry,
 }
 
 fn unwrap_single_root(staged: &Path) -> PathBuf {
-    if staged.join("character.json").exists() {
-        return staged.to_path_buf();
-    }
-    let Ok(rd) = fs::read_dir(staged) else {
-        return staged.to_path_buf();
-    };
-    let mut dirs = Vec::new();
-    let mut files = 0usize;
-    for e in rd.flatten() {
-        let p = e.path();
-        if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
-            if name.starts_with('.') || name == "__MACOSX" {
-                continue;
+    const MAX_UNWRAP_DEPTH: usize = 3;
+    let mut cur = staged.to_path_buf();
+    for _ in 0..MAX_UNWRAP_DEPTH {
+        if cur.join("character.json").exists() {
+            return cur;
+        }
+        let Ok(rd) = fs::read_dir(&cur) else {
+            return cur;
+        };
+        let mut dirs = Vec::new();
+        let mut files = 0usize;
+        for e in rd.flatten() {
+            let p = e.path();
+            if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
+                if name.starts_with('.') || name == "__MACOSX" {
+                    continue;
+                }
+            }
+            if p.is_dir() {
+                dirs.push(p);
+            } else {
+                files += 1;
             }
         }
-        if p.is_dir() {
-            dirs.push(p);
+        if files == 0 && dirs.len() == 1 {
+            cur = dirs.remove(0);
         } else {
-            files += 1;
+            return cur;
         }
     }
-    if files == 0 && dirs.len() == 1 {
-        return dirs.remove(0);
-    }
-    staged.to_path_buf()
+    cur
 }
 
 pub fn import_from_zip(root: &Path, zip_path: &Path) -> Result<CharacterEntry, String> {
@@ -1353,9 +1376,38 @@ pub fn import_from_zip(root: &Path, zip_path: &Path) -> Result<CharacterEntry, S
     res
 }
 
+fn picked_action_paths() -> &'static Mutex<HashSet<PathBuf>> {
+    static SET: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+    SET.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+const MAX_PICKED_ACTION_PATHS: usize = 512;
+
+pub fn allow_picked_action_path(path: &Path) {
+    if let Ok(can) = path.canonicalize() {
+        if let Ok(mut set) = picked_action_paths().lock() {
+            if set.len() >= MAX_PICKED_ACTION_PATHS && !set.contains(&can) {
+                set.clear();
+            }
+            set.insert(can);
+        }
+    }
+}
+
+fn is_allowed_picked_action_path(path: &Path) -> bool {
+    let Ok(can) = path.canonicalize() else {
+        return false;
+    };
+    picked_action_paths()
+        .lock()
+        .map(|set| set.contains(&can))
+        .unwrap_or(false)
+}
+
 fn copy_asset_into_actions(char_dir: &Path, src: &Path, hint: &str) -> Result<String, String> {
-    if !src.is_file() {
-        return Err(format!("图片文件不存在: {}", src.display()));
+    let meta = fs::symlink_metadata(src).map_err(|_| format!("图片文件不存在: {}", src.display()))?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err("图片文件无效或不支持符号链接".to_string());
     }
     if !has_allowed_ext(src, IMAGE_EXTS) {
         return Err("仅支持 PNG / GIF / WebP / JPG 图片".to_string());
@@ -1368,6 +1420,9 @@ fn copy_asset_into_actions(char_dir: &Path, src: &Path, hint: &str) -> Result<St
         if let Ok(rel) = src_can.strip_prefix(&base_can) {
             return Ok(rel.to_string_lossy().replace('\\', "/"));
         }
+    }
+    if !is_allowed_picked_action_path(src) {
+        return Err("仅允许复制通过文件选择器选中的图片".to_string());
     }
 
     let ext = src
@@ -1408,7 +1463,7 @@ pub fn create_blank_character(
             copy_asset_into_actions(&char_dir, p, hint)?;
         }
         let mut manifest = auto_generate_manifest(&char_dir, &char_id, &resolved_name)?;
-        // 新建角色默认附带「清凉·光脚」的拎起拖拽、抛出飞行、落地翻滚三个基础动作到动作列表末尾
+        // 新建角色默认附带内置「白内·光脚」版的三个基础动作（拎起拖拽/抛出飞行/落地翻滚）到动作列表末尾
         append_default_base_actions(&char_dir, &mut manifest)?;
         if let Some(obj) = manifest.as_object_mut() {
             obj.remove("builtin");
@@ -1432,9 +1487,16 @@ fn append_default_base_actions(
     char_dir: &Path,
     manifest: &mut serde_json::Value,
 ) -> Result<(), String> {
+    // 三个基础动作直接读取当前内置角色「白内 · 光脚」版的动作数据
+    // （含微动等全部参数），不再另行内置一份硬编码参数：
+    // 参数解析自内置清单 src/assets/character.json 中光脚变体的
+    // 有效设定（skinOverrides 扁平化），图片字节取同一变体素材。
+    const BUILTIN_MANIFEST: &str = include_str!("../../src/assets/character.json");
     const STRUGGLE_WEBP: &[u8] = include_bytes!("../../src/assets/summer/S_barefoot/struggle.webp");
     const FALL_WEBP: &[u8] = include_bytes!("../../src/assets/summer/S_barefoot/fall.webp");
     const TUMBLE_WEBP: &[u8] = include_bytes!("../../src/assets/summer/S_barefoot/tumble.webp");
+    let builtin: serde_json::Value =
+        serde_json::from_str(BUILTIN_MANIFEST).map_err(|e| e.to_string())?;
 
     let actions_dir = char_dir.join("actions");
     fs::create_dir_all(&actions_dir).map_err(|e| e.to_string())?;
@@ -1460,79 +1522,146 @@ fn append_default_base_actions(
         format!("{}_{}", desired, now_millis())
     };
 
-    let defs: &[(&str, &str, &str, &str, &[u8], i32, i32, f64, Option<(i32, i32)>, Option<serde_json::Value>)] = &[
-        (
-            "struggle",
-            "拎起拖拽",
-            "drag",
-            "base_struggle.webp",
-            STRUGGLE_WEBP,
-            193,
-            334,
-            1.2,
-            Some((192, 14)),
-            None,
-        ),
-        (
-            "fall",
-            "抛出飞行",
-            "throwFly",
-            "base_fall.webp",
-            FALL_WEBP,
-            160,
-            352,
-            1.2,
-            None,
-            Some(serde_json::json!({
-                "microMotion": { "enabled": true, "box": [0.216, 0.689, 0.668, 1.0], "angle": 0, "mode": "sway", "amp": 6, "period": 3 }
-            })),
-        ),
-        (
-            "tumble",
-            "落地翻滚",
-            "throwLand",
-            "base_tumble.webp",
-            TUMBLE_WEBP,
-            222,
-            164,
-            1.24,
-            None,
-            Some(serde_json::json!({
-                "microMotion": { "enabled": true, "box": [0.0, 0.0, 0.41, 1.0], "angle": 0, "mode": "nod", "amp": 6, "period": 3 }
-            })),
-        ),
-    ];
-
-    for (desired_id, label, slot, fname, bytes, ax, ay, s, grab, effects) in defs {
-        fs::write(actions_dir.join(fname), bytes).map_err(|e| e.to_string())?;
-        let aid = alloc_id(desired_id);
-        let mut act = serde_json::json!({
-            "id": aid,
-            "label": label,
-            "category": "trigger",
-            "playback": "loop",
-            "frameDur": 0.24,
-            "dwell": [8, 18],
-            "frames": [{
-                "file": format!("actions/{}", fname),
-                "ax": ax,
-                "ay": ay,
-                "s": s
-            }],
-            "blink": { "mode": "off" },
-            "effects": effects.clone().unwrap_or_else(|| serde_json::json!({}))
-        });
-        if let Some((gx, gy)) = grab {
-            act["grabPoint"] = serde_json::json!({ "x": gx, "y": gy });
+    for (slot, bytes) in [
+        ("drag", STRUGGLE_WEBP),
+        ("throwFly", FALL_WEBP),
+        ("throwLand", TUMBLE_WEBP),
+    ] {
+        let Some(act_id) = builtin
+            .get("bindings")
+            .and_then(|b| b.get(slot))
+            .and_then(|v| v.as_str())
+        else {
+            continue;
+        };
+        let Some(src_act) = builtin
+            .get("actions")
+            .and_then(|v| v.as_array())
+            .and_then(|arr| {
+                arr.iter()
+                    .find(|a| a.get("id").and_then(|v| v.as_str()) == Some(act_id))
+            })
+        else {
+            continue;
+        };
+        let mut act = derive_barefoot_base_action(src_act);
+        let fname = format!("base_{}.webp", act_id);
+        fs::write(actions_dir.join(&fname), bytes).map_err(|e| e.to_string())?;
+        let aid = alloc_id(act_id);
+        if let Some(obj) = act.as_object_mut() {
+            obj.insert("id".to_string(), serde_json::Value::String(aid.clone()));
+            if let Some(frames) = obj.get_mut("frames").and_then(|v| v.as_array_mut()) {
+                for (i, f) in frames.iter_mut().enumerate() {
+                    if let Some(fo) = f.as_object_mut() {
+                        let file = if i == 0 {
+                            format!("actions/{}", fname)
+                        } else {
+                            format!("actions/base_{}_{}.webp", act_id, i + 1)
+                        };
+                        fo.insert("file".to_string(), serde_json::Value::String(file));
+                    }
+                }
+            }
         }
         if let Some(arr) = manifest.get_mut("actions").and_then(|v| v.as_array_mut()) {
             arr.push(act);
         }
         if let Some(b) = manifest.get_mut("bindings").and_then(|v| v.as_object_mut()) {
-            b.insert((*slot).to_string(), serde_json::Value::String(aid));
+            b.insert(slot.to_string(), serde_json::Value::String(aid));
         }
     }
     Ok(())
+}
+
+// 把内置动作在「白内 · 光脚」变体下的有效参数扁平化为单变体动作，
+// 口径与前端 deriveBuiltinBarefootBaseActions 一致：
+// skinOverrides[summer_barefoot] 覆盖帧锚点/抓点/微动/眨眼，
+// 其余字段（标签/类别/停留/帧时长等）直接沿用内置动作。
+fn derive_barefoot_base_action(src_act: &serde_json::Value) -> serde_json::Value {
+    let ov = src_act
+        .get("skinOverrides")
+        .and_then(|v| v.get("summer_barefoot"));
+    let mut frames: Vec<serde_json::Value> = Vec::new();
+    if let Some(arr) = src_act.get("frames").and_then(|v| v.as_array()) {
+        for (i, f) in arr.iter().enumerate() {
+            let mut frame = f.clone();
+            let frame_ov = if i == 0 {
+                ov
+            } else {
+                ov.and_then(|o| o.get("frames"))
+                    .and_then(|v| v.as_array())
+                    .and_then(|a| a.get(i))
+            };
+            if let (Some(fo), Some(oo)) = (frame.as_object_mut(), frame_ov.and_then(|v| v.as_object())) {
+                for k in [
+                    "file", "ax", "ay", "s", "rot", "flipX", "flipY", "dur", "refSize",
+                    "noLegacyRef", "proxySize",
+                ] {
+                    if let Some(v) = oo.get(k) {
+                        fo.insert(k.to_string(), v.clone());
+                    }
+                }
+            }
+            frames.push(frame);
+        }
+    }
+    let mut blink = src_act
+        .get("blink")
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({ "mode": "off" }));
+    if let Some(ov_blink) = ov.and_then(|o| o.get("blink")).and_then(|v| v.as_object()) {
+        if let Some(bo) = blink.as_object_mut() {
+            for (k, v) in ov_blink {
+                bo.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    if let Some(bo) = blink.as_object_mut() {
+        bo.remove("userEdited");
+        let mode = bo.get("mode").and_then(|v| v.as_str()).unwrap_or("");
+        if mode == "off" || mode == "none" {
+            for k in ["eyeFixed", "eyeCoarse", "eyeFixedList", "eyeCoarseList", "frameKeys"] {
+                bo.remove(k);
+            }
+        }
+    }
+    let mut effects = src_act
+        .get("effects")
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({}));
+    if let Some(micro) = ov.and_then(|o| o.get("microMotion")) {
+        if let Some(eo) = effects.as_object_mut() {
+            eo.insert("microMotion".to_string(), micro.clone());
+        }
+    }
+    let grab = match ov.and_then(|o| o.get("grabPoint")) {
+        Some(g) => g.clone(),
+        None => src_act
+            .get("grabPoint")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
+    };
+    let projectile = match ov.and_then(|o| o.get("projectile")) {
+        Some(p) => p.clone(),
+        None => src_act
+            .get("projectile")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
+    };
+    serde_json::json!({
+        "id": src_act.get("id").cloned().unwrap_or(serde_json::Value::Null),
+        "label": src_act.get("label").cloned().unwrap_or(serde_json::Value::Null),
+        "category": src_act.get("category").cloned().unwrap_or_else(|| serde_json::json!("trigger")),
+        "playback": src_act.get("playback").cloned().unwrap_or_else(|| serde_json::json!("loop")),
+        "frameDur": src_act.get("frameDur").cloned().unwrap_or_else(|| serde_json::json!(0.24)),
+        "dwell": src_act.get("dwell").cloned().unwrap_or_else(|| serde_json::json!([8, 20])),
+        "frames": frames,
+        "grabPoint": grab,
+        "blink": blink,
+        "projectile": projectile,
+        "effects": effects,
+        "userEdited": true
+    })
 }
 
 fn sanitize_rel_asset_input(raw: &str) -> Result<String, String> {

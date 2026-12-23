@@ -20,6 +20,7 @@ import androidx.webkit.WebViewAssetLoader
 class PanelActivity : Activity() {
     private lateinit var web: WebView
     private var bridgeRef: PetBridge? = null
+    private var pendingZipCbId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,12 +40,34 @@ class PanelActivity : Activity() {
         }
 
         // PetBridge 里 closePanel() 调用这个 lambda 会 finish Activity
-        val bridge = PetBridge(this, web, closeAction = { finish() })
+        val bridge = PetBridge(
+            this,
+            web,
+            closeAction = { finish() },
+            pickZipAction = { cbId ->
+                runOnUiThread {
+                    pendingZipCbId = cbId
+                    try {
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, REQ_PICK_ZIP)
+                    } catch (e: Exception) {
+                        pendingZipCbId = null
+                        PetBridge.resolveAsync(web, cbId, org.json.JSONObject().put("__error", e.message ?: "无法打开文件选择器").toString())
+                    }
+                }
+            }
+        )
         bridgeRef = bridge
         web.addJavascriptInterface(bridge, "PetBridge")
 
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/petchar/", WebViewAssetLoader.InternalStoragePathHandler(this, CharacterStore.charactersDir(this)))
             .build()
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
@@ -64,20 +87,26 @@ class PanelActivity : Activity() {
         // 设为可接收键盘焦点，否则输入框打不开软键盘
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 
-        val page = intent.getStringExtra("page") ?: "home"
+        val page = intent.getStringExtra("page") ?: "look"
         web.loadUrl("https://appassets.androidplatform.net/assets/pet/panel.html?page=$page")
     }
 
-    override fun onStart() {
-        super.onStart()
-        // 打开/返回前台通知：让 Service 暂时隐藏悬浮窗
-        PetOverlayService.onPanelOpen(true)
-    }
-
-    override fun onStop() {
-        super.onStop()
-        // 退到后台或关闭通知：让 Service 把悬浮窗还原出来
-        PetOverlayService.onPanelOpen(false)
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PICK_ZIP) {
+            val cbId = pendingZipCbId ?: return
+            pendingZipCbId = null
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            if (uri == null) {
+                PetBridge.resolveAsync(web, cbId, "null")
+                return
+            }
+            Thread {
+                val res = CharacterStore.importCharacterZip(this, uri)
+                PetBridge.resolveAsync(web, cbId, res)
+            }.start()
+        }
     }
 
     override fun onResume() {
@@ -109,7 +138,9 @@ class PanelActivity : Activity() {
     }
 
     companion object {
-        fun launch(ctx: Context, page: String = "home") {
+        private const val REQ_PICK_ZIP = 4021
+
+        fun launch(ctx: Context, page: String = "look") {
             val intent = Intent(ctx, PanelActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 putExtra("page", page)

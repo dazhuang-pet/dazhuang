@@ -1,9 +1,7 @@
 name: Build Android Release
 
+# Android 仅手动构建自测，不随标签发版；正式 Release 只发 Windows 三件。
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
 
 permissions:
@@ -31,9 +29,9 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      # 有签名密钥（仓库 Secrets）时构建正式签名 release 包；
+      # 手动构建自测：有签名密钥（仓库 Secrets）时构建正式签名 release 包，
       # 支持 DAZHUANG_KEYSTORE_BASE64 解码或 DAZHUANG_STORE_FILE 路径；
-      # 无密钥时构建 debug 包（可直接安装，签名为 CI debug 证书）
+      # 无签名密钥时打 debug 包自测，不上传 Release。
       - name: Build APK
         working-directory: android
         env:
@@ -82,16 +80,3 @@ jobs:
           name: DaZhuang-Android
           path: dist-assets
           retention-days: 14
-
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="${GITHUB_REF_NAME}"
-          # 本仓库所有版本（含 -dev 后缀）一律发正式发行版，不标 Pre-release
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "DaZhuang $TAG" --notes "DaZhuang $TAG release" || true
-          fi
-          gh release upload "$TAG" dist-assets/DaZhuang.apk --clobber
-          gh release edit "$TAG" --prerelease=false --draft=false --title "DaZhuang $TAG"

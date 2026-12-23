@@ -1,0 +1,100 @@
+# Release 预发布状态管理
+#
+# 默认口径：所有发行版均为正式版（含 Dev 后缀与邮件补丁版）。
+# 仅在特别说明某版发预发布时，才手动运行本工作流，
+# 输入该版 tag 并把 prerelease 设为 true；改回正式版同理设为 false。
+# tag 输入 all-v3 时，把全部 v3.0.0-0-Dev.* Release 设为指定状态。
+# 本文件推送到 main 时自动执行一次 all-v3 -> 正式版，
+# 用于把历史预发布版统一转正（含构建中稍后生成的版本）。
+name: Release Prerelease State
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag，或 all-v3 表示全部 v3.0.0-0-Dev.*'
+        required: true
+        default: 'all-v3'
+      prerelease:
+        description: 'true=预发布版，false=正式版'
+        required: true
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-prerelease.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  set-prerelease:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      INPUT_TAG: ${{ inputs.tag || 'all-v3' }}
+      INPUT_PRERELEASE: ${{ inputs.prerelease || 'false' }}
+    steps:
+      - name: Set release prerelease state
+        shell: bash
+        run: |
+          set -euo pipefail
+          apply_one() {
+            local tag="$1"
+            if [ "$INPUT_PRERELEASE" = "true" ]; then
+              gh release edit "$tag" --prerelease=true --draft=false
+            else
+              gh release edit "$tag" --prerelease=false --draft=false \
+                --notes "DaZhuang $tag release"
+            fi
+            echo "set $tag prerelease=$INPUT_PRERELEASE"
+          }
+          if [ "$INPUT_TAG" != "all-v3" ]; then
+            apply_one "$INPUT_TAG"
+            if [ "$INPUT_PRERELEASE" != "true" ]; then
+              gh release edit "$INPUT_TAG" --latest --prerelease=false --draft=false
+            fi
+            exit 0
+          fi
+          # 先转正已存在的全部 v3 版
+          for tag in $(gh release list --limit 100 --json tagName \
+              --jq '.[].tagName | select(startswith("v3.0.0-0-Dev."))'); do
+            apply_one "$tag"
+          done
+          # 构建中的版本（如 Dev.14）Release 尚未生成或构建未结束时，
+          # 等其构建跑完再转正，避免被旧构建流程改回预发布。
+          for i in $(seq 1 60); do
+            pending=0
+            for tag in $(git ls-remote --tags "https://github.com/$GH_REPO.git" \
+                'refs/tags/v3.0.0-0-Dev.*' | sed 's|.*refs/tags/||' | grep -v '\^{}' || true); do
+              if ! gh release view "$tag" >/dev/null 2>&1; then
+                # 该 tag 有构建在跑才等待；无构建且无 Release 的不阻塞
+                running=$(gh run list --limit 30 --json status,headBranch \
+                  --jq "[.[] | select(.headBranch==\"$tag\" and (.status==\"in_progress\" or .status==\"queued\"))] | length")
+                [ "$running" != "0" ] && pending=1
+              else
+                running=$(gh run list --limit 30 --json status,headBranch \
+                  --jq "[.[] | select(.headBranch==\"$tag\" and (.status==\"in_progress\" or .status==\"queued\"))] | length")
+                [ "$running" != "0" ] && pending=1
+              fi
+            done
+            [ "$pending" = "0" ] && break
+            echo "waiting for in-progress v3 builds ($i/60)..."
+            sleep 30
+          done
+          # 构建全部结束后最终转正一遍并核对
+          for tag in $(gh release list --limit 100 --json tagName \
+              --jq '.[].tagName | select(startswith("v3.0.0-0-Dev."))'); do
+            apply_one "$tag"
+          done
+          # 最新版标 Latest：取 Dev 号最大者
+          LATEST_TAG=$(gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("v3.0.0-0-Dev."))' | sort -t. -k4 -n | tail -1)
+          if [ -n "$LATEST_TAG" ] && [ "$INPUT_PRERELEASE" != "true" ]; then
+            gh release edit "$LATEST_TAG" --latest --prerelease=false --draft=false
+            echo "set $LATEST_TAG as Latest"
+          fi
+          echo "--- final state ---"
+          gh release list --limit 100 --json tagName,isPrerelease \
+            --jq '.[] | select(.tagName | startswith("v3.0.0-0-Dev.")) | "\(.tagName) prerelease=\(.isPrerelease)"'

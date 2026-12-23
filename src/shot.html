@@ -17,16 +17,27 @@
     <button data-tool="pen" title="画笔">画笔</button>
     <button data-tool="text" title="文字（点击画面后输入）">文字</button>
     <button data-tool="mosaic" title="马赛克">马赛克</button>
+    <button data-tool="eraser" title="橡皮擦（点击或划过逐个删除标记）">橡皮擦</button>
   </div>
   <input type="color" id="color" value="#ff3b30" title="标注颜色">
-  <input type="range" id="size" min="2" max="24" value="4" title="线条粗细">
+  <div class="size-wrap" id="sizeWrap">
+    <input type="range" id="size" min="2" max="24" value="4" title="画笔/线条粗细">
+    <span class="size-preview" id="sizePreview" title="当前画笔大小">
+      <i class="size-dot" id="sizeDot"></i>
+      <em id="sizeVal">4px</em>
+    </span>
+    <div class="size-pop" id="sizePop" hidden>
+      <div class="size-pop-stage"><i id="sizePopDot"></i></div>
+      <span id="sizePopVal">4px</span>
+    </div>
+  </div>
   <div class="spacer"></div>
   <button id="undo" title="撤销 (Ctrl+Z)">撤销</button>
   <button id="copy" title="复制到剪贴板 (Ctrl+C)">复制</button>
   <button id="save" class="primary" title="选择保存位置并导出 PNG (Ctrl+S)">保存</button>
   <button id="cancel" title="取消 (Esc)">取消</button>
 </div>
-<div id="tip">拖动框选要保存的区域；标注直接画在画面上。Esc 取消 · Ctrl+S 保存 · Ctrl+Z 撤销</div>
+<div id="tip">拖动框选区域，边框/角点随时可调大小；橡皮擦可逐个删除标记。Esc 取消 · Ctrl+S 保存 · Ctrl+Z 撤销</div>
 <div id="toast"></div>
 <script type="module" src="js/shot.js"></script>
 </body>

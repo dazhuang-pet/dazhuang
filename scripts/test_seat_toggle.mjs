@@ -11,9 +11,9 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const src = readFileSync(join(root, 'src/js/petmain.js'), 'utf8').replace(/\r\n/g, '\n');
+const src = readFileSync(join(root, 'src/js/pet/main.js'), 'utf8').replace(/\r\n/g, '\n');
 const mirror = readFileSync(
-  join(root, 'android/app/src/main/assets/pet/js/petmain.js'), 'utf8').replace(/\r\n/g, '\n');
+  join(root, 'android/app/src/main/assets/pet/js/pet/main.js'), 'utf8').replace(/\r\n/g, '\n');
 
 // ---- 静态守卫：src 与 Android 镜像逐字一致，修复点都在，旧无条件路径不在 ----
 assert.strictEqual(src, mirror, 'src 与 Android 镜像 petmain.js 必须逐字一致');

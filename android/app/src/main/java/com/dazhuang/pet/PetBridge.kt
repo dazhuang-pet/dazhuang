@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -26,11 +27,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 class PetBridge(
     private val ctx: Context,
     private val web: WebView,
-    private val closeAction: (() -> Unit)? = null
+    private val closeAction: (() -> Unit)? = null,
+    private val pickZipAction: ((String) -> Unit)? = null
 ) {
 
     companion object {
-        const val VERSION = "2.3.0-5"
+        const val VERSION = "3.0.0-0-Dev.57"
         // 在线更新地址固定内置，不再暴露给用户配置
         const val UPDATE_URL = "https://kejiruanku.cc.cd/dazhuang/latest.json"
 
@@ -45,7 +47,7 @@ class PetBridge(
         // ================================================================
         const val BETA_REPO_API =
             "https://api.github.com/repos/LOWERTOP/DeskBoy/releases?per_page=10"
-        // 中国内地 GitHub 加速 CDN 前缀（直连失败时自动切换，顺序即优先级）
+        // GitHub 加速 CDN 前缀（直连失败时自动切换，顺序即优先级）
         val BETA_CDN_PREFIXES = listOf("https://gh-proxy.com/", "https://ghfast.top/")
 
         // checkUpdate 已选定的更新（版本/地址/校验）：downloadUpdate 直接用它，
@@ -60,9 +62,6 @@ class PetBridge(
         // 下载单飞：重复点击只允许一个在跑，避免写同一 .part 互相截断
         val downloading = AtomicBoolean(false)
 
-        @Volatile
-        var panelWebRef: java.lang.ref.WeakReference<WebView>? = null
-
         fun emit(web: WebView, event: String, payload: String) {
             val payloadObj = try { JSONObject(payload) } catch (e: Exception) { JSONObject() }
             val msg = JSONObject()
@@ -72,16 +71,17 @@ class PetBridge(
             val js = "window.__petEmit && window.__petEmit(" + JSONObject.quote(msg) + ")"
             web.post { web.evaluateJavascript(js, null) }
         }
+
+        fun resolveAsync(web: WebView, cbId: String, json: String) {
+            val js = "window.__petAsyncResolve && window.__petAsyncResolve(" +
+                JSONObject.quote(cbId) + "," + JSONObject.quote(json) + ")"
+            web.post { web.evaluateJavascript(js, null) }
+        }
     }
 
     private class ProxyConfigException(msg: String) : Exception(msg)
     private fun optCleanString(obj: JSONObject, key: String): String =
         if (obj.isNull(key)) "" else obj.optString(key, "")
-
-    init {
-        // 设置页 Activity 的 WebView 注册为回执接收端（悬浮窗 Service 不注册）
-        if (ctx is android.app.Activity) panelWebRef = java.lang.ref.WeakReference(web)
-    }
 
     private val appCtx = ctx.applicationContext
     private val webRef = java.lang.ref.WeakReference(web)
@@ -91,12 +91,10 @@ class PetBridge(
     }
 
     @JavascriptInterface
-    fun log(msg: String) { android.util.Log.d("DaZhuangJS", msg) }
-
-    @JavascriptInterface
     fun getEnv(): String = JSONObject()
         .put("version", VERSION)
         .put("platform", "android")
+        .put("char_protocol_base", "https://appassets.androidplatform.net/petchar")
         .put("config", prefs.getString("ini", "") ?: "")
         .toString()
 
@@ -115,20 +113,11 @@ class PetBridge(
 
     @JavascriptInterface
     fun saveConfig(text: String): Boolean {
-        // apply 异步落盘避免拖拽/保存时 commit fsync 顿挫；回读校验保证 JS 能判失败
-        prefs.edit().putString("ini", text).apply()
-        return prefs.getString("ini", null) == text
-    }
-
-    @JavascriptInterface
-    fun notifyPanel(event: String, payload: String) {
-        // 桌宠 -> 设置页对称通道（applied 回执等）
-        panelWebRef?.get()?.let { emit(it, event, payload) }
-    }
-
-    @JavascriptInterface
-    fun setPetPreviewVisible(show: Boolean) {
-        PetOverlayService.setPreviewVisible(ctx, show)
+        return try {
+            prefs.edit().putString("ini", text).commit()
+        } catch (_: Exception) {
+            false
+        }
     }
 
     @JavascriptInterface
@@ -140,45 +129,21 @@ class PetBridge(
     fun getRawTouch(): String = PetOverlayService.getRawTouchJson()
 
     @JavascriptInterface
-    fun getTouchHistory(): String = PetOverlayService.getTouchHistoryJson()
-
-    @JavascriptInterface
     fun getScreen(): String {
-        val (w, h) = PetOverlayService.screenSizeDp(ctx)
+        val dm = ctx.resources.displayMetrics
+        val d = if (dm.density > 0f) dm.density else 1f
         return JSONObject()
-            .put("w", w.toInt())
-            .put("h", h.toInt())
+            .put("w", (dm.widthPixels / d).toInt())
+            .put("h", (dm.heightPixels / d).toInt())
             .toString()
     }
 
     @JavascriptInterface
-    fun setHitMask(w: Int, h: Int, cells: String) {
-        if (ctx is PetOverlayService) ctx.setHitMask(w, h, cells)
-    }
-
-    @JavascriptInterface
-    fun setCropRect(x: Int, y: Int, w: Int, h: Int) {
-        if (ctx is PetOverlayService) ctx.setCropRect(x, y, w, h)
-    }
+    fun setHitMask(w: Int, h: Int, cells: String) { /* 安卓悬浮窗无需透明穿透 */ }
 
     @JavascriptInterface
     fun showPet(show: Boolean) {
         if (ctx is PetOverlayService) ctx.showPet(show)
-    }
-
-    @JavascriptInterface
-    fun openPath(path: String): Boolean {
-        val p = path.trim()
-        if (p.isEmpty()) return false
-        return try {
-            val raw = if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(p)) p else "https://$p"
-            val uri = android.net.Uri.parse(raw)
-            val scheme = (uri.scheme ?: "").lowercase()
-            if (scheme != "http" && scheme != "https") return false
-            val it = Intent(Intent.ACTION_VIEW, uri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-            ctx.startActivity(it)
-            true
-        } catch (_: Exception) { false }
     }
 
     @JavascriptInterface
@@ -202,6 +167,50 @@ class PetBridge(
     @JavascriptInterface
     fun quit() {
         if (ctx is PetOverlayService) ctx.quit()
+    }
+
+    // ---------- 角色 / 皮肤管理与动作删除 ----------
+    @JavascriptInterface
+    fun listCharacters(): String = CharacterStore.listCharactersJson(appCtx)
+
+    @JavascriptInterface
+    fun saveCharacterManifest(charId: String, manifestJson: String): String =
+        CharacterStore.saveCharacterManifest(appCtx, charId, manifestJson)
+
+    @JavascriptInterface
+    fun deleteCharacterAction(charId: String, actionId: String): String =
+        CharacterStore.deleteCharacterAction(appCtx, charId, actionId)
+
+    @JavascriptInterface
+    fun renameCharacter(charId: String, newName: String): String =
+        CharacterStore.renameCharacter(appCtx, charId, newName)
+
+    @JavascriptInterface
+    fun deleteCharacter(charId: String): String =
+        CharacterStore.deleteCharacter(appCtx, charId)
+
+    @JavascriptInterface
+    fun resetBuiltinCharacter(): String =
+        CharacterStore.resetBuiltinCharacter(appCtx)
+
+    @JavascriptInterface
+    fun importCharacterZip(cbId: String) {
+        val picker = pickZipAction
+        if (picker != null) {
+            picker(cbId)
+        } else {
+            webRef.get()?.let {
+                resolveAsync(it, cbId, JSONObject().put("__error", "当前页面不支持选择文件，请在设置页导入").toString())
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun exportCharacterZip(charId: String, cbId: String) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val res = CharacterStore.exportCharacterZip(ctx, charId)
+            webRef.get()?.let { resolveAsync(it, cbId, res) }
+        }
     }
 
     /** 只认 [pet] 节字段，与桌面 Rust ini_get 按节解析一致 */
@@ -392,10 +401,10 @@ class PetBridge(
         val context = appCtx
         CoroutineScope(Dispatchers.IO).launch {
             val part = File(context.filesDir, "update.apk.part")
+            val metaFile = File(context.filesDir, "update.apk.part.meta")
             val final = File(context.filesDir, "update.apk")
             var conn: HttpURLConnection? = null
             try {
-                part.delete()
                 final.delete()
                 // 优先用 checkUpdate 已选定的资产（与提示版本一致）；
                 // 无缓存（未先检查）才重新解析，且必须复检确实比当前新。
@@ -413,51 +422,95 @@ class PetBridge(
                 val sha = optCleanString(info, "sha256")
                 if (apkUrl.isBlank()) throw Exception("更新清单缺少下载地址")
 
-                // 直连失败自动切中国内地 CDN 加速地址重试
-                var picked: HttpURLConnection? = null
-                var lastErr: Exception? = null
-                for (u in betaCandidates(apkUrl)) {
-                    try {
-                        val c = openHttp(u).apply {
-                            connectTimeout = 20000
-                            readTimeout = 120000
-                            setRequestProperty("User-Agent", "DeskBoy")
-                        }
-                        if (c.responseCode in 200..299) { picked = c; break }
-                        lastErr = Exception("下载失败：HTTP " + c.responseCode)
-                        c.disconnect()
-                    }
-                    catch (e: ProxyConfigException) { throw e }
-                    catch (e: Exception) { lastErr = e }
+                // 断点续传：通过 .meta 校验 .part 归属（版本/SHA/大小一致才续传，防跨版本混包）
+                val expectedMeta = "$version\n$sha\n$total"
+                val sameMeta = metaFile.exists() && runCatching { metaFile.readText() }.getOrNull() == expectedMeta
+                if (!sameMeta) {
+                    part.delete()
+                    metaFile.delete()
                 }
-                conn = picked ?: throw (lastErr ?: Exception("下载失败"))
-                conn.inputStream.use { input ->
-                    part.outputStream().use { output ->
-                        val buf = ByteArray(64 * 1024)
-                        var got = 0L
-                        var last = 0L
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n <= 0) break
-                            got += n
-                            if (got > 512L * 1024 * 1024 || (total > 0 && got > total)) {
-                                throw Exception("更新包大小超出清单声明，已中止")
+                var existing = if (part.exists()) part.length() else 0L
+                if (total > 0 && existing > total) {
+                    part.delete()
+                    metaFile.delete()
+                    existing = 0L
+                }
+
+                val alreadyComplete = total > 0 && existing == total
+                if (!alreadyComplete) {
+                    // 直连失败自动切 CDN 加速地址重试，并携带 Range 头续传
+                    var picked: HttpURLConnection? = null
+                    var isPartial = false
+                    var lastErr: Exception? = null
+                    for (u in betaCandidates(apkUrl)) {
+                        try {
+                            var c = openHttp(u).apply {
+                                connectTimeout = 20000
+                                readTimeout = 120000
+                                setRequestProperty("User-Agent", "DeskBoy")
+                                if (existing > 0) setRequestProperty("Range", "bytes=$existing-")
                             }
-                            output.write(buf, 0, n)
-                            if (got - last > 128 * 1024) {
-                                last = got
-                                val pct = if (total > 0) got * 100 / total else 0
-                                emitSelf("update-progress",
-                                    "{\"received\":$got,\"total\":${if (total > 0) total else got},\"pct\":$pct}")
+                            if (c.responseCode == 416 && existing > 0) {
+                                c.disconnect()
+                                part.delete()
+                                metaFile.delete()
+                                existing = 0L
+                                c = openHttp(u).apply {
+                                    connectTimeout = 20000
+                                    readTimeout = 120000
+                                    setRequestProperty("User-Agent", "DeskBoy")
+                                }
+                            }
+                            if (c.responseCode in 200..299) {
+                                isPartial = (c.responseCode == 206 && existing > 0)
+                                picked = c
+                                break
+                            }
+                            lastErr = Exception("下载失败：HTTP " + c.responseCode)
+                            c.disconnect()
+                        }
+                        catch (e: ProxyConfigException) { throw e }
+                        catch (e: Exception) { lastErr = e }
+                    }
+                    conn = picked ?: throw (lastErr ?: Exception("下载失败"))
+                    metaFile.writeText(expectedMeta)
+                    var got = if (isPartial) existing else 0L
+                    if (got > 0) {
+                        val pct = if (total > 0) got * 100 / total else 0
+                        emitSelf("update-progress",
+                            "{\"received\":$got,\"total\":${if (total > 0) total else got},\"pct\":$pct}")
+                    }
+                    conn.inputStream.use { input ->
+                        FileOutputStream(part, isPartial).use { output ->
+                            val buf = ByteArray(64 * 1024)
+                            var last = got
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n <= 0) break
+                                got += n
+                                if (got > 512L * 1024 * 1024 || (total > 0 && got > total)) {
+                                    part.delete()
+                                    metaFile.delete()
+                                    throw Exception("更新包大小超出清单声明，已中止")
+                                }
+                                output.write(buf, 0, n)
+                                if (got - last > 128 * 1024) {
+                                    last = got
+                                    val pct = if (total > 0) got * 100 / total else 0
+                                    emitSelf("update-progress",
+                                        "{\"received\":$got,\"total\":${if (total > 0) total else got},\"pct\":$pct}")
+                                }
                             }
                         }
                     }
                 }
 
                 if (total > 0 && part.length() < total) {
-                    throw Exception("下载不完整（${part.length()}/$total 字节），请重试")
+                    throw Exception("下载中断（已下载 ${part.length()}/$total 字节），重试将自动断点续传")
                 }
                 if (part.length() <= 0L) {
+                    part.delete()
+                    metaFile.delete()
                     throw Exception("下载结果为空文件，请重试")
                 }
                 if (sha.isNotBlank()) {
@@ -472,10 +525,13 @@ class PetBridge(
                     }
                     val hex = digest.digest().joinToString("") { "%02x".format(it) }
                     if (!hex.equals(sha, ignoreCase = true)) {
+                        part.delete()
+                        metaFile.delete()
                         throw Exception("SHA256 校验失败")
                     }
                 }
 
+                metaFile.delete()
                 if (!part.renameTo(final)) {
                     part.copyTo(final, overwrite = true)
                     part.delete()
@@ -484,7 +540,7 @@ class PetBridge(
                     "{\"received\":${final.length()},\"total\":${final.length()},\"pct\":100}")
                 emitSelf("download-done", JSONObject().put("path", final.absolutePath).toString())
             } catch (e: Exception) {
-                part.delete()
+                // 保留 .part 与 .meta 以便网络中断后重试自动断点续传（校验失败与超界已在前文清理）
                 final.delete()
                 emitSelf("download-failed",
                     "{\"msg\":${JSONObject.quote(e.message ?: "未知错误")}}")

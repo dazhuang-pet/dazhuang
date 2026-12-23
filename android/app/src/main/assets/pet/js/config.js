@@ -15,7 +15,7 @@ export const STRUGGLE_GRAB_BY_SKIN = {
   summer_white_inner: { x: 101, y: 84 },
   summer_barefoot: { x: 192, y: 14 }
 };
-// 按皮肤覆盖落位锚点：清凉系 struggle 为正面直立姿态，裆部下缘与正装/背心斜身姿态不同
+// 按皮肤覆盖落位锚点：短裤/白袜/白内系 struggle 为正面直立姿态，裆部下缘与正装/背心斜身姿态不同
 export const POSE_LAYOUT_BY_SKIN = {
   struggle: {
     std_black: { ax: 171, ay: 293, s: 1.26 },
@@ -31,8 +31,88 @@ export const POSE_LAYOUT_BY_SKIN = {
 };
 export const HIP_RATIO = POSE_CANVAS.anchorY / POSE_CANVAS.H;
 export const DEFAULT_SCALE = 0.3;
-export const SCALE_MIN = 0.15;
+export const SCALE_MIN = 0.005;
 export const SCALE_MAX = 4.0;
+// 统一绝对显示大小（数值 10 ~ 150，默认 30，无百分号）：
+// - 以 Win10 标准任务栏高度（40 逻辑像素）为基准：10 = 1 倍任务栏（40px），即每 1 单位 = 4 逻辑像素；
+// - 以角色默认动作的实际有效（非透明）像素高度为尺子，彻底与素材分辨率（500px/768px/2K/4K）和透明留白解耦；
+// - 有效宽度安全上限 768px，防止超宽横躺角色被拉出过宽窗口。
+export const SIZE_MIN = 10;
+export const SIZE_MAX = 150;
+export const DEFAULT_SIZE = 35;
+export const SIZE_PX_PER_UNIT = 4;
+export const PET_MAX_EFFECTIVE_WIDTH_PX = 768;
+export const PET_MIN_RENDER_PX = SIZE_MIN * SIZE_PX_PER_UNIT;
+export const PET_MAX_RENDER_PX = PET_MAX_EFFECTIVE_WIDTH_PX;
+
+export function resolveCharEffectiveMetrics(charSpec, runtimeMetrics = null) {
+  if (runtimeMetrics && Number.isFinite(Number(runtimeMetrics.effH)) && Number(runtimeMetrics.effH) > 0) {
+    const effH = Math.max(1, Number(runtimeMetrics.effH));
+    const effW = (Number.isFinite(Number(runtimeMetrics.effW)) && Number(runtimeMetrics.effW) > 0)
+      ? Number(runtimeMetrics.effW)
+      : effH;
+    return { effH, effW };
+  }
+  const canvas = (charSpec && charSpec.canvas) || POSE_CANVAS;
+  const cw = Number(canvas.width ?? canvas.W) || POSE_CANVAS.W;
+  const ch = Number(canvas.height ?? canvas.H) || POSE_CANVAS.H;
+  if (Number.isFinite(Number(canvas.effectiveH)) && Number(canvas.effectiveH) > 0) {
+    const effH = Math.max(1, Number(canvas.effectiveH));
+    const effW = (Number.isFinite(Number(canvas.effectiveW)) && Number(canvas.effectiveW) > 0)
+      ? Number(canvas.effectiveW)
+      : cw;
+    return { effH, effW };
+  }
+  const headTopY = Number(canvas.headTopY);
+  const feetY = Number(canvas.feetY);
+  if (Number.isFinite(headTopY) && Number.isFinite(feetY) && feetY > headTopY + 10) {
+    return { effH: Math.max(1, feetY - headTopY), effW: Math.max(1, cw) };
+  }
+  // 默认动作未声明头脚高度时，按标准有效躯干占比 0.76 估算（加载引擎后会以实测非透明包围盒为准）
+  return { effH: Math.max(1, Math.round(ch * 0.76)), effW: Math.max(1, cw) };
+}
+
+export function sizeToScale(size, metrics = null) {
+  const sz = Math.max(SIZE_MIN, Math.min(SIZE_MAX, Number.isFinite(Number(size)) ? Number(size) : DEFAULT_SIZE));
+  const m = (metrics && Number.isFinite(Number(metrics.effH)) && Number(metrics.effH) > 0)
+    ? metrics
+    : resolveCharEffectiveMetrics(metrics);
+  const targetH = sz * SIZE_PX_PER_UNIT;
+  let sc = targetH / Math.max(1, m.effH);
+  if (Number.isFinite(m.effW) && m.effW > 0 && m.effW * sc > PET_MAX_EFFECTIVE_WIDTH_PX) {
+    sc = Math.min(sc, PET_MAX_EFFECTIVE_WIDTH_PX / m.effW);
+  }
+  return Math.max(SCALE_MIN, Math.min(SCALE_MAX, sc));
+}
+
+export function scaleToSize(scale, metrics = null) {
+  const m = (metrics && Number.isFinite(Number(metrics.effH)) && Number(metrics.effH) > 0)
+    ? metrics
+    : resolveCharEffectiveMetrics(metrics);
+  const sc = Number.isFinite(Number(scale)) && Number(scale) > 0 ? Number(scale) : DEFAULT_SCALE;
+  const raw = (sc * Math.max(1, m.effH)) / SIZE_PX_PER_UNIT;
+  return Math.round(Math.max(SIZE_MIN, Math.min(SIZE_MAX, raw)));
+}
+
+export function effectiveScaleBoundsForMetrics(metrics = null) {
+  const minSc = sizeToScale(SIZE_MIN, metrics);
+  const maxSc = Math.max(minSc, sizeToScale(SIZE_MAX, metrics));
+  return { minSc, maxSc };
+}
+
+export function effectiveMinScaleForCanvas(canvas, minPx = PET_MIN_RENDER_PX) {
+  const cw = Number(canvas && (canvas.width ?? canvas.W)) || POSE_CANVAS.W;
+  const ch = Number(canvas && (canvas.height ?? canvas.H)) || POSE_CANVAS.H;
+  const maxDim = Math.max(1, cw, ch);
+  return Math.max(SCALE_MIN, Math.min(SCALE_MAX, minPx / maxDim));
+}
+
+export function effectiveMaxScaleForCanvas(canvas, maxPx = PET_MAX_RENDER_PX) {
+  const cw = Number(canvas && (canvas.width ?? canvas.W)) || POSE_CANVAS.W;
+  const ch = Number(canvas && (canvas.height ?? canvas.H)) || POSE_CANVAS.H;
+  const maxDim = Math.max(1, cw, ch);
+  return Math.max(SCALE_MIN, Math.min(SCALE_MAX, maxPx / maxDim));
+}
 export const DWELL = [8, 20];
 export const FPS = 30;
 
@@ -117,9 +197,9 @@ export const ONESHOT = ['laugh', 'surprise', 'yawn', 'stretch'];
 export const SKINS = [
   ['std_black', '正装 · 黑袜'], ['std_white', '正装 · 白袜'],
   ['vest_black', '背心 · 黑袜'], ['vest_white', '背心 · 白袜'],
-  ['summer_black_socks', '清凉 · 黑袜'], ['summer_white_socks', '清凉 · 白袜'],
-  ['summer_black_inner', '清凉 · 黑内'], ['summer_white_inner', '清凉 · 白内'],
-  ['summer_barefoot', '清凉 · 光脚']
+  ['summer_black_socks', '短裤 · 黑袜'], ['summer_white_socks', '短裤 · 白袜'],
+  ['summer_black_inner', '白袜 · 黑内'], ['summer_white_inner', '白袜 · 白内'],
+  ['summer_barefoot', '白内 · 光脚']
 ];
 export const SKIN_DIRS = {
   std_black: 'standard/black_socks',
@@ -368,9 +448,10 @@ export const DEFAULT_LOOP = ACTIONS.map(a => a[0]).filter(k => !NO_LOOP.includes
 
 export const DEFAULTS = {
   pet: {
-    ver: 8, x: -1, y: -1, scale: DEFAULT_SCALE, hip: HIP_RATIO,
+    ver: 8, x: -1, y: -1, size: DEFAULT_SIZE, scale: DEFAULT_SCALE, hip: HIP_RATIO,
     character: 'dazhuang',
-    follow: 0, pin: 0, seq: 0, key_log: 1, pin_topmost: 0,
+    char_order: [],
+    follow: 0, pin: 0, seq: 1, key_log: 1, pin_topmost: 1,
     loop: DEFAULT_LOOP.slice(),
     action_order: ACTIONS.map(a => a[0]),
     hide_key: 'Ctrl+Alt+H', clip: 1, music: 1, remember: 1, right_click: 1,
@@ -408,8 +489,8 @@ const BOOL_KEYS = new Set(['follow', 'pin', 'seq', 'clip', 'music', 'remember',
   'sock_black', 'autostart', 'right_click', 'key_log', 'pin_topmost', 'beta_update',
   'taskbar_guard', 'zzz', 'snap_edge', 'peek_folder', 'ring_menu', 'shot_enabled', 'summon_menu']);
 const NUM_KEYS = new Set(['ver', 'x', 'y', 'scale', 'hip', 'music_peak',
-  'backlight', 'instances']);
-const LIST_KEYS = new Set(['loop', 'action_order']);
+  'backlight', 'instances', 'panel_w', 'panel_h', 'panel_x', 'panel_y']);
+const LIST_KEYS = new Set(['loop', 'action_order', 'char_order']);
 
 export function parseIni(text) {
   const sections = Object.create(null);
@@ -457,6 +538,77 @@ export function decodeIniText(v) {
 // 枚举/id 类单行字段：剔除换行与 section 括号，防写坏 ini 结构
 const iniSingleLine = v => String(v == null ? '' : v).replace(/[\r\n\[\]]+/g, ' ').trim();
 
+function parseActionDurMap(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'string') return out;
+  for (const part of raw.split(',')) {
+    const idx = part.indexOf(':');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = parseFloat(part.slice(idx + 1).trim());
+    if (k && Number.isFinite(v) && v >= 0.02 && v <= 5) out[k] = Number(v.toFixed(3));
+  }
+  return out;
+}
+
+function serializeActionDurMap(map) {
+  if (!map || typeof map !== 'object') return '';
+  return Object.entries(map)
+    .filter(([k, v]) => k && Number.isFinite(Number(v)) && Number(v) >= 0.02 && Number(v) <= 5)
+    .map(([k, v]) => `${iniSingleLine(k)}:${Number(v).toFixed(3).replace(/\.?0+$/, '')}`)
+    .join(',');
+}
+
+function parseActionDwellMap(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'string') return out;
+  for (const part of raw.split(',')) {
+    const idx = part.indexOf(':');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const vals = part.slice(idx + 1).trim().split('-').map(s => parseFloat(s.trim()));
+    if (k && vals.length >= 2 && Number.isFinite(vals[0]) && Number.isFinite(vals[1])) {
+      const lo = Math.max(1, Math.min(120, vals[0]));
+      const hi = Math.max(lo, Math.min(120, vals[1]));
+      out[k] = [Number(lo.toFixed(1)), Number(hi.toFixed(1))];
+    }
+  }
+  return out;
+}
+
+function serializeActionDwellMap(map) {
+  if (!map || typeof map !== 'object') return '';
+  return Object.entries(map)
+    .filter(([k, v]) => k && Array.isArray(v) && v.length >= 2 && Number.isFinite(Number(v[0])) && Number.isFinite(Number(v[1])))
+    .map(([k, v]) => {
+      const lo = Math.max(1, Math.min(120, Number(v[0])));
+      const hi = Math.max(lo, Math.min(120, Number(v[1])));
+      return `${iniSingleLine(k)}:${lo.toFixed(1).replace(/\.0$/, '')}-${hi.toFixed(1).replace(/\.0$/, '')}`;
+    })
+    .join(',');
+}
+
+function parseActionWeightMap(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'string') return out;
+  for (const part of raw.split(',')) {
+    const idx = part.indexOf(':');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = parseFloat(part.slice(idx + 1).trim());
+    if (k && Number.isFinite(v) && v >= 0.1 && v <= 10) out[k] = Number(v.toFixed(2));
+  }
+  return out;
+}
+
+function serializeActionWeightMap(map) {
+  if (!map || typeof map !== 'object') return '';
+  return Object.entries(map)
+    .filter(([k, v]) => k && Number.isFinite(Number(v)) && Number(v) >= 0.1 && Number(v) <= 10)
+    .map(([k, v]) => `${iniSingleLine(k)}:${Number(v).toFixed(2).replace(/\.?0+$/, '')}`)
+    .join(',');
+}
+
 function boolOf(v, dflt) {
   if (v === undefined) return dflt;
   return !['', '0', 'false', 'no', 'off'].includes(String(v).trim().toLowerCase());
@@ -493,6 +645,12 @@ export function loadConfig(text, availableKeys) {
   if (Math.abs((cfg.pet.hip || 0) - 0.625) < 0.002 || Math.abs((cfg.pet.hip || 0) - 0.7126) < 0.002) {
     cfg.pet.hip = HIP_RATIO;
   }
+  const petSizeRaw = parseFloat(pet.size);
+  cfg.pet.size = Number.isFinite(petSizeRaw)
+    ? Math.round(Math.max(SIZE_MIN, Math.min(SIZE_MAX, petSizeRaw)))
+    : (Number.isFinite(parseFloat(pet.scale))
+      ? scaleToSize(parseFloat(pet.scale), { effH: 480, effW: POSE_CANVAS.W })
+      : DEFAULT_SIZE);
   cfg.pet.hip = Math.min(0.9, Math.max(0.3, cfg.pet.hip || HIP_RATIO));
   // 跟随窗口+固定到窗体合并为吸附窗口(follow)：旧配置 follow=1且pin=1 表示固定不动，迁移为吸附关
   if (cfg.pet.follow && cfg.pet.pin) cfg.pet.follow = 0;
@@ -536,6 +694,15 @@ export function loadConfig(text, availableKeys) {
     if (!loop.length) loop = order.slice(0, 1);
   }
   cfg.pet.loop = loop;
+  const swMinRaw = parseFloat(pet.switch_min);
+  const swMaxRaw = parseFloat(pet.switch_max);
+  const fSpdRaw = parseFloat(pet.frame_speed);
+  cfg.pet.switch_min = Number.isFinite(swMinRaw) ? Math.max(1, Math.min(120, swMinRaw)) : 8;
+  cfg.pet.switch_max = Number.isFinite(swMaxRaw) ? Math.max(cfg.pet.switch_min, Math.min(180, swMaxRaw)) : Math.max(cfg.pet.switch_min, 20);
+  cfg.pet.frame_speed = Number.isFinite(fSpdRaw) ? Math.max(0.2, Math.min(4.0, fSpdRaw)) : 1.0;
+  cfg.pet.sign_phrases = (typeof pet.sign_phrases === 'string' && pet.sign_phrases.length > 0)
+    ? decodeIniText(pet.sign_phrases).split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+    : [];
 
   const st = ini.sections.stat || {};
   cfg.stat = {
@@ -563,16 +730,23 @@ export function loadConfig(text, availableKeys) {
     const cid = name.slice(5).trim();
     if (!cid) continue;
     const s = ini.sections[name] || {};
+    const cSize = parseFloat(s.size);
     const cScale = parseFloat(s.scale);
     const cHip = parseFloat(s.hip);
     cfg.chars[cid] = {
       variant: s.variant || s.skin || '',
       sock_black: s.sock_black !== undefined ? (boolOf(s.sock_black, true) ? 1 : 0) : 1,
+      size: Number.isFinite(cSize) ? Math.round(Math.min(SIZE_MAX, Math.max(SIZE_MIN, cSize))) : undefined,
       scale: Number.isFinite(cScale) ? Math.min(SCALE_MAX, Math.max(SCALE_MIN, cScale)) : undefined,
       hip: Number.isFinite(cHip) ? Math.min(0.9, Math.max(0.3, cHip)) : undefined,
       action: s.action || '',
       loop: s.loop ? s.loop.split(',').map(x => x.trim()).filter(Boolean) : undefined,
-      action_order: s.action_order ? s.action_order.split(',').map(x => x.trim()).filter(Boolean) : undefined
+      action_order: s.action_order ? s.action_order.split(',').map(x => x.trim()).filter(Boolean) : undefined,
+      variant_order: s.variant_order ? s.variant_order.split(',').map(x => x.trim()).filter(Boolean) : undefined,
+      order_synced_at: Number(s.order_synced_at) || 0,
+      action_dur: parseActionDurMap(s.action_dur),
+      action_dwell: parseActionDwellMap(s.action_dwell),
+      action_weight: parseActionWeightMap(s.action_weight)
     };
   }
   if (cfg.chars.dazhuang) {
@@ -604,6 +778,7 @@ export function loadConfig(text, availableKeys) {
     cfg.chars.dazhuang = {
       variant: cfg.pet.skin || DEFAULT_SKIN,
       sock_black: cfg.pet.sock_black ? 1 : 0,
+      size: cfg.pet.size,
       scale: cfg.pet.scale,
       hip: cfg.pet.hip,
       action: cfg.pet.action || 'glance',
@@ -652,19 +827,26 @@ export function getActiveCharState(cfg, charSpec) {
     ? charSpec.actions.map(a => a.id)
     : ACTIONS.map(a => a[0]);
   const allowed = new Set(allIds);
-  const defaultLoop = (charSpec && Array.isArray(charSpec.actions) && charSpec.actions.length)
-    ? charSpec.actions.filter(a => a.category !== 'trigger').map(a => a.id)
-    : DEFAULT_LOOP.slice();
+  const defaultLoop = (charSpec && Array.isArray(charSpec.defaultLoop) && charSpec.defaultLoop.length)
+    ? charSpec.defaultLoop.filter(k => allowed.has(k))
+    : ((charSpec && Array.isArray(charSpec.actions) && charSpec.actions.length)
+      ? charSpec.actions.filter(a => a.category !== 'trigger').map(a => a.id)
+      : DEFAULT_LOOP.slice());
   const variants = (charSpec && Array.isArray(charSpec.variants) && charSpec.variants.length)
     ? charSpec.variants
     : [{ id: 'default' }];
   const cur = cfg.chars[id] || {};
-  const prevOrder = Array.isArray(cur.action_order) ? cur.action_order : [];
+  const manifestOrderAt = Number(charSpec && charSpec.orderUpdatedAt) || 0;
+  const localOrderAt = Number(cur.order_synced_at) || 0;
+  const useManifestOrder = manifestOrderAt > localOrderAt;
+  const prevOrder = (!useManifestOrder && Array.isArray(cur.action_order)) ? cur.action_order : [];
   const prevKnown = new Set(prevOrder);
   const hasSavedLoop = Array.isArray(cur.loop) && cur.loop.length > 0;
-  let order = prevOrder.filter((k, i, a) => allowed.has(k) && a.indexOf(k) === i);
+  let order = useManifestOrder
+    ? allIds.slice()
+    : prevOrder.filter((k, i, a) => allowed.has(k) && a.indexOf(k) === i);
   const newlyAdded = allIds.filter(k => !prevKnown.has(k));
-  order = order.concat(newlyAdded);
+  if (!useManifestOrder) order = order.concat(newlyAdded);
   let loop = Array.isArray(cur.loop)
     ? cur.loop.filter((k, i, a) => allowed.has(k) && a.indexOf(k) === i)
     : [];
@@ -692,23 +874,50 @@ export function getActiveCharState(cfg, charSpec) {
   const defHip = (charSpec && charSpec.canvas && charSpec.canvas.height)
     ? (charSpec.canvas.anchorY / charSpec.canvas.height)
     : HIP_RATIO;
-  const scale = Number.isFinite(cur.scale)
-    ? Math.min(SCALE_MAX, Math.max(SCALE_MIN, cur.scale))
-    : Math.min(SCALE_MAX, Math.max(SCALE_MIN, (charSpec && charSpec.defaultScale) || DEFAULT_SCALE));
+  const metrics = resolveCharEffectiveMetrics(charSpec);
+  const size = Number.isFinite(Number(cur.size))
+    ? Math.round(Math.min(SIZE_MAX, Math.max(SIZE_MIN, Number(cur.size))))
+    : (Number.isFinite(Number(cur.scale))
+      ? scaleToSize(Number(cur.scale), metrics)
+      : DEFAULT_SIZE);
+  const scale = Number.isFinite(Number(cur.scale))
+    ? Math.min(SCALE_MAX, Math.max(SCALE_MIN, Number(cur.scale)))
+    : sizeToScale(size, metrics);
   const hip = Number.isFinite(cur.hip) ? Math.min(0.9, Math.max(0.3, cur.hip)) : Math.min(0.9, Math.max(0.3, defHip));
   const sock_black = cur.sock_black !== undefined ? (cur.sock_black ? 1 : 0) : 1;
-  const out = { variant, sock_black, scale, hip, action, loop, action_order: order };
+  const order_synced_at = Math.max(localOrderAt, manifestOrderAt);
+  const rawVarIds = variants.map(v => v.id);
+  const rawVarSet = new Set(rawVarIds);
+  let variant_order = Array.isArray(cur.variant_order)
+    ? cur.variant_order.filter((k, i, a) => rawVarSet.has(k) && a.indexOf(k) === i)
+    : [];
+  for (const vid of rawVarIds) {
+    if (!variant_order.includes(vid)) variant_order.push(vid);
+  }
+  const action_dur = (cur.action_dur && typeof cur.action_dur === 'object') ? { ...cur.action_dur } : {};
+  const action_dwell = (cur.action_dwell && typeof cur.action_dwell === 'object') ? { ...cur.action_dwell } : {};
+  const action_weight = (cur.action_weight && typeof cur.action_weight === 'object') ? { ...cur.action_weight } : {};
+  const out = { variant, sock_black, size, scale, hip, action, loop, action_order: order, variant_order, order_synced_at, action_dur, action_dwell, action_weight };
   cfg.chars[id] = out;
   return out;
 }
 
 export function setActiveCharState(cfg, charSpec, patch = {}) {
   const cur = getActiveCharState(cfg, charSpec);
-  Object.assign(cur, patch);
+  const nextPatch = { ...patch };
+  const metrics = resolveCharEffectiveMetrics(charSpec);
+  if ('size' in nextPatch && Number.isFinite(Number(nextPatch.size))) {
+    nextPatch.size = Math.round(Math.min(SIZE_MAX, Math.max(SIZE_MIN, Number(nextPatch.size))));
+    if (!('scale' in nextPatch)) nextPatch.scale = sizeToScale(nextPatch.size, metrics);
+  } else if ('scale' in nextPatch && Number.isFinite(Number(nextPatch.scale)) && !('size' in nextPatch)) {
+    nextPatch.size = scaleToSize(Number(nextPatch.scale), metrics);
+  }
+  Object.assign(cur, nextPatch);
   const synced = getActiveCharState(cfg, charSpec);
   if (charSpec && charSpec.id === 'dazhuang') {
     cfg.pet.skin = synced.variant;
     cfg.pet.sock_black = synced.sock_black;
+    cfg.pet.size = synced.size;
     cfg.pet.scale = synced.scale;
     cfg.pet.hip = synced.hip;
     cfg.pet.action = synced.action;
@@ -727,13 +936,27 @@ export function serializeConfig(cfg) {
   const push = (k, v) => lines.push(`${k} = ${String(v == null ? '' : v).replace(/[\r\n]+/g, ' ')}`);
   push('ver', Math.max(8, p.ver || 8));
   push('character', p.character || 'dazhuang');
+  if (Array.isArray(p.char_order) && p.char_order.length) push('char_order', p.char_order.join(','));
   push('x', p.x);
   push('y', p.y);
+  push('size', Math.round(Math.min(SIZE_MAX, Math.max(SIZE_MIN, Number.isFinite(Number(p.size)) ? Number(p.size) : DEFAULT_SIZE))));
   push('scale', Number(p.scale).toFixed(3));
   push('hip', Number(p.hip).toFixed(4));
   push('follow', p.follow ? '1' : '0');
   push('pin', '0'); // 已合并入吸附窗口(follow)，旧字段保留兼容
   push('seq', p.seq ? '1' : '0');
+  if (Number.isFinite(Number(p.switch_min)) && Number(p.switch_min) > 0) {
+    const sm = Math.max(1, Math.min(120, Number(p.switch_min)));
+    push('switch_min', sm);
+    const sx = Number.isFinite(Number(p.switch_max)) ? Math.max(sm, Math.min(180, Number(p.switch_max))) : Math.max(sm, 20);
+    push('switch_max', sx);
+  }
+  if (Number.isFinite(Number(p.frame_speed)) && Number(p.frame_speed) > 0) {
+    push('frame_speed', Math.max(0.2, Math.min(4.0, Number(p.frame_speed))).toFixed(2));
+  }
+  if (Array.isArray(p.sign_phrases) && p.sign_phrases.length) {
+    lines.push(`sign_phrases = ${encodeIniText(p.sign_phrases.join('\n'))}`);
+  }
   push('loop', p.loop.join(','));
   push('action_order', p.action_order.join(','));
   push('hide_key', p.hide_key === undefined || p.hide_key === null ? 'Ctrl+Alt+H' : p.hide_key);
@@ -760,6 +983,9 @@ export function serializeConfig(cfg) {
   push('instances', Math.min(5, Math.max(0, Math.round(Number(p.instances) || 0))));
   push('proxy_mode', ['system', 'direct', 'custom'].includes(p.proxy_mode) ? p.proxy_mode : 'system');
   push('proxy_url', p.proxy_url || '');
+  for (const k of ['panel_w', 'panel_h', 'panel_x', 'panel_y']) {
+    if (Number.isFinite(Number(p[k])) && p[k] !== undefined && p[k] !== null && p[k] !== '') push(k, Math.round(Number(p[k])));
+  }
   lines.push('', '[stat]');
   lines.push(`date = ${cfg.stat.date || ''}`);
   lines.push(`touch = ${cfg.stat.touch | 0}`);
@@ -772,11 +998,20 @@ export function serializeConfig(cfg) {
     lines.push('', `[char:${iniSingleLine(cid)}]`);
     if (cs.variant) lines.push(`variant = ${iniSingleLine(cs.variant)}`);
     if (cs.sock_black !== undefined) lines.push(`sock_black = ${cs.sock_black ? '1' : '0'}`);
+    if (Number.isFinite(cs.size)) lines.push(`size = ${Math.round(Math.min(SIZE_MAX, Math.max(SIZE_MIN, Number(cs.size))))}`);
     if (Number.isFinite(cs.scale)) lines.push(`scale = ${Number(cs.scale).toFixed(3)}`);
     if (Number.isFinite(cs.hip)) lines.push(`hip = ${Number(cs.hip).toFixed(4)}`);
     if (cs.action) lines.push(`action = ${iniSingleLine(cs.action)}`);
     if (Array.isArray(cs.loop)) lines.push(`loop = ${cs.loop.map(iniSingleLine).join(',')}`);
     if (Array.isArray(cs.action_order)) lines.push(`action_order = ${cs.action_order.map(iniSingleLine).join(',')}`);
+    if (Array.isArray(cs.variant_order) && cs.variant_order.length) lines.push(`variant_order = ${cs.variant_order.map(iniSingleLine).join(',')}`);
+    if (Number(cs.order_synced_at) > 0) lines.push(`order_synced_at = ${Math.round(Number(cs.order_synced_at))}`);
+    const durLine = serializeActionDurMap(cs.action_dur);
+    if (durLine) lines.push(`action_dur = ${durLine}`);
+    const dwellLine = serializeActionDwellMap(cs.action_dwell);
+    if (dwellLine) lines.push(`action_dwell = ${dwellLine}`);
+    const weightLine = serializeActionWeightMap(cs.action_weight);
+    if (weightLine) lines.push(`action_weight = ${weightLine}`);
   }
   for (const r of cfg.reminders || []) {
     lines.push('', `[${iniSingleLine(r.id)}]`);

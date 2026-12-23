@@ -24,11 +24,13 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.dazhuang.pet"
+        // 测试版仓库使用独立包名（与原作者正式版 com.dazhuang.pet 隔离），
+        // 避免两仓签名证书不同或 versionCode 降级导致 Android 覆盖安装失败
+        applicationId = "com.dazhuang.pet.beta"
         minSdk = 26
         targetSdk = 34
-        versionCode = 20071
-        versionName = "2.3.0-5"
+        versionCode = 20456
+        versionName = "3.0.0-0-Dev.57"
     }
 
     signingConfigs {

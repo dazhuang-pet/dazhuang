@@ -1,0 +1,89 @@
+# Release 转正：Windows 构建成功、且三资产齐全后，
+# 才把草稿 Release 转正式并标 Latest，避免半成品被标 Latest 下到。
+# 任一构建先完成时本工作流只检查并等待，另一构建完成时会再次触发。
+name: Release Finalize
+
+on:
+  workflow_run:
+    workflows: ['Build Windows Release']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要转正的 Release tag，如 v3.0.0-0-Dev.57'
+        required: true
+      dry_run:
+        description: 'true=只核查不转正（演练）'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release-finalize-${{ inputs.tag || github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  finalize:
+    # workflow_run 只处理标签构建的成功完成；手动触发始终运行（可 dry-run 演练）
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+      DRY_RUN: ${{ inputs.dry_run || 'false' }}
+    steps:
+      - name: Verify Windows build and assets, then publish as Latest
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "tag=$TAG dry_run=$DRY_RUN"
+
+          # 标签指向的提交（annotated tag 需解引用到 commit）
+          SHA="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
+          echo "tag commit: $SHA"
+
+          # Windows 构建在同一标签同一提交上的最新一次运行必须成功；
+          # 尚未跑完/未成功时安静退出，等构建完成再次触发本工作流。
+          runs="$(gh run list --limit 50 \
+            --json workflowName,status,conclusion,headBranch,headSha,createdAt)"
+          for wf in "Build Windows Release"; do
+            state="$(echo "$runs" | jq -r --arg wf "$wf" --arg tag "$TAG" --arg sha "$SHA" '
+              [.[] | select(.workflowName == $wf and .headBranch == $tag and .headSha == $sha)]
+              | sort_by(.createdAt) | last
+              | if . == null then "missing" else "\(.status)/\(.conclusion)" end')"
+            echo "$wf: $state"
+            if [ "$state" != "completed/success" ]; then
+              echo "Waiting for the Windows build to succeed; not finalizing yet."
+              exit 0
+            fi
+          done
+
+          # 三资产必须齐全且非空，缺一不转正（构建已成功却缺资产属真故障，直接失败）
+          assets="$(gh release view "$TAG" --json assets \
+            --jq '.assets[] | "\(.name) \(.size)"')"
+          echo "assets:"; echo "$assets"
+          for name in DaZhuang.exe DaZhuang-Setup.exe DaZhuang-Portable.zip; do
+            size="$(echo "$assets" | awk -v n="$name" '$1 == n {print $2}')"
+            if [ -z "$size" ] || [ "$size" = "0" ]; then
+              echo "::error::Required asset $name missing or empty in release $TAG"
+              exit 1
+            fi
+          done
+
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run: Windows build succeeded and all three assets present; would publish $TAG as Latest."
+            exit 0
+          fi
+
+          # 幂等：重复运行只是再次确认正式版 + Latest 状态
+          gh release edit "$TAG" --draft=false --prerelease=false --latest \
+            --title "DaZhuang $TAG"
+          echo "Published $TAG as formal release and Latest."

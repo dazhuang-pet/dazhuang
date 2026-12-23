@@ -1,0 +1,44 @@
+# 日常 CI：push main / PR 时跑 lint、前端测试与版本一致性校验，
+# 不再等到打标签发版才发现问题。Node 版本与发版构建一致（20）。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # 版本校验需上一个 tag 的 versionCode
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint frontend (no-undef / no-unused-vars gate)
+        run: npm run lint
+
+      - name: Run frontend tests
+        run: npm test
+
+      - name: Verify version consistency
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          bash scripts/verify_version.sh "v$VERSION"

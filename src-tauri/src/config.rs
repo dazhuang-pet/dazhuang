@@ -255,3 +255,50 @@ pub fn ini_get(text: &str, section: &str, key: &str) -> Option<String> {
     }
     None
 }
+
+/// 在 ini 文本指定小节写入键值：已有键原地替换，缺失键追加到小节末尾，
+/// 小节不存在则新建。保留其余行与顺序不变。
+pub fn ini_set(text: &str, section: &str, key: &str, value: &str) -> String {
+    let clean = value.replace(['\r', '\n'], " ");
+    let mut lines: Vec<String> = strip_bom(text).lines().map(|l| l.to_string()).collect();
+    let mut cur = String::new();
+    let mut section_start: Option<usize> = None;
+    let mut section_end = lines.len();
+    for (i, raw) in lines.iter().enumerate() {
+        let line = raw.trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            if section_start.is_some() {
+                section_end = i;
+                break;
+            }
+            cur = line[1..line.len() - 1].trim().to_string();
+            if cur == section {
+                section_start = Some(i);
+            }
+            continue;
+        }
+        if section_start.is_some() {
+            if let Some(eq) = line.find('=') {
+                if line[..eq].trim() == key {
+                    lines[i] = format!("{} = {}", key, clean);
+                    let mut out = lines.join("\n");
+                    out.push('\n');
+                    return out;
+                }
+            }
+        }
+    }
+    match section_start {
+        Some(_) => lines.insert(section_end, format!("{} = {}", key, clean)),
+        None => {
+            if !lines.is_empty() && !lines[lines.len() - 1].trim().is_empty() {
+                lines.push(String::new());
+            }
+            lines.push(format!("[{}]", section));
+            lines.push(format!("{} = {}", key, clean));
+        }
+    }
+    let mut out = lines.join("\n");
+    out.push('\n');
+    out
+}

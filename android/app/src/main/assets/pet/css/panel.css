@@ -2,7 +2,7 @@
   --bg: 248, 250, 255;
   --card: 255, 255, 255;
   --ink: 30, 41, 59;
-  --ink-2: 100, 116, 139;
+  --ink-2: 71, 85, 105;
   --line: 226, 232, 240;
   --brand: 58, 132, 255;
   --brand-2: 37, 99, 235;
@@ -20,7 +20,7 @@ body.panel-page {
   padding: 0;
   width: 100%;
   height: 100%;
-  background: transparent;
+  background: rgb(var(--card));
   overflow: hidden;
 }
 
@@ -34,7 +34,7 @@ body.panel-page {
 #panel-root {
   width: 100vw;
   height: 100vh;
-  padding: 24px 32px 40px 32px;
+  padding: 0;
 }
 
 /* 注意：.embedded 设了 display:flex，会盖掉 hidden 属性默认的 display:none，必须显式兜住 */
@@ -52,6 +52,7 @@ body.panel-page {
 }
 
 .card {
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
@@ -63,6 +64,12 @@ body.panel-page {
   overflow: hidden;
 }
 
+#panel-root:not(.embedded) .card {
+  border-radius: 0;
+  box-shadow: none;
+  border: none;
+}
+
 #panel-root.embedded .card {
   width: min(560px, 94vw);
   height: min(700px, 88vh);
@@ -72,7 +79,7 @@ body.panel-page {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 14px 16px 10px;
+  padding: 11px 16px 8px;
   background: linear-gradient(135deg, rgba(58, 132, 255, 0.14), rgba(58, 132, 255, 0.02));
   cursor: default;
 }
@@ -86,19 +93,56 @@ body.panel-page {
   box-shadow: 0 3px 10px rgba(58, 132, 255, 0.3);
 }
 
+.header-text { min-width: 0; }
 .header .title {
   font-size: 16px;
   font-weight: 700;
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .header .sub {
   font-size: 11px;
   color: rgb(var(--ink-2));
   margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .header .spacer { flex: 1; }
+
+/* 标题区快捷操作（隐藏/召回/退出）：各标签页始终显示，简练低调，与标题区协调 */
+.header-actions {
+  display: flex;
+  gap: 4px;
+  flex: none;
+  align-items: center;
+}
+.hbtn {
+  border: 1px solid rgba(var(--line), 0.9);
+  background: rgba(255, 255, 255, 0.55);
+  color: rgb(var(--ink-2));
+  font: 600 12px var(--font);
+  padding: 5px 12px;
+  min-height: 36px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.hbtn:hover {
+  background: rgba(58, 132, 255, 0.10);
+  color: rgb(var(--brand-2));
+  border-color: rgba(58, 132, 255, 0.35);
+}
+.hbtn.quit:hover {
+  background: rgba(235, 76, 76, 0.10);
+  color: #c93b3b;
+  border-color: rgba(235, 76, 76, 0.35);
+}
 
 .icon-btn {
   width: 28px;
@@ -143,22 +187,31 @@ body.panel-page {
 
 .content {
   flex: 1;
+  /* 原生滚动条隐藏零挤压，滚动指示由 .scroll-thumb 自绘浮层承担 */
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 14px 16px 18px;
-  scrollbar-width: thin;
+  padding: 11px 16px 14px;
+  scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
 
-.content::-webkit-scrollbar { width: 6px; }
-.content::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.35);
+.content::-webkit-scrollbar { width: 0; height: 0; display: none; }
+.scroll-thumb {
+  position: absolute;
+  right: 2px;
+  top: 0;
+  width: 5px;
   border-radius: 3px;
+  background: rgba(100, 116, 139, 0.38);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  z-index: 30;
 }
 
 .section {
-  margin-bottom: 14px;
+  margin-bottom: 11px;
 }
 
 .section-title {
@@ -222,6 +275,21 @@ body.panel-page {
 
 .kv .box .v { font-size: 15px; font-weight: 700; margin-top: 2px; }
 .kv .box .k { font-size: 11px; color: rgb(var(--ink-2)); }
+
+/* 外观页顶部陪伴概览：单行四格紧凑排布，占比压到原来约一半 */
+.kv-compact {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.kv-compact .box { padding: 6px 8px; border-radius: 10px; min-width: 0; }
+.kv-compact .box .k { font-size: 10.5px; white-space: nowrap; }
+.kv-compact .box .v {
+  font-size: 13px;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .switch {
   position: relative;
@@ -344,7 +412,7 @@ textarea.input {
   accent-color: rgb(var(--brand));
 }
 
-/* 首页固定配置区：紧凑两列，窄屏自动降为一列，任何屏幕都不会横向溢出 */
+/* 安卓设置页开关区：紧凑两列，窄屏自动降为一列，任何屏幕都不会横向溢出 */
 .grid2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -413,34 +481,45 @@ textarea.input {
 .list-item .grip:active { cursor: grabbing; background: rgba(58, 132, 255, 0.12); }
 
 .list-item .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 帮助页正文完整换行显示，不截断不省略 */
-.help-list .list-item { align-items: flex-start; }
-.help-list .list-item .grow,
-.help-page .list-item .grow {
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
-  word-break: break-word;
-  line-height: 1.65;
-}
-.help-page .list-item { align-items: flex-start; }
 
 .skin-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 6px;
 }
 
 .skin-card {
   min-width: 0;
   border: 1.5px solid rgba(var(--line), 1);
-  border-radius: 12px;
-  padding: 10px 6px;
-  cursor: pointer;
+  border-radius: 9px;
+  padding: 6px 4px;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
   background: #fff;
   text-align: center;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.skin-card.dragging,
+.char-card.dragging {
+  cursor: grabbing;
+  position: relative;
+  z-index: 20;
+  opacity: 0.92;
+  transform: scale(1.04);
+  border-color: rgb(var(--brand));
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
+}
+
+.drag-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: rgb(var(--ink-2));
+  margin-left: 6px;
 }
 
 .skin-card.active {
@@ -449,11 +528,11 @@ textarea.input {
 }
 
 .skin-card img {
-  width: 64px;
-  height: 64px;
+  width: 40px;
+  height: 40px;
   object-fit: contain;
   display: block;
-  margin: 0 auto 6px;
+  margin: 0 auto 4px;
 }
 
 .char-cards {
@@ -465,11 +544,14 @@ textarea.input {
 .char-card {
   border: 1.5px solid rgba(var(--line), 1);
   border-radius: 12px;
-  padding: 10px 8px;
-  cursor: pointer;
+  padding: 8px 8px;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
   background: #fff;
   text-align: center;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
 }
 
 .char-card.active {
@@ -478,8 +560,8 @@ textarea.input {
 }
 
 .char-card img {
-  width: 58px;
-  height: 58px;
+  width: 50px;
+  height: 50px;
   object-fit: contain;
   display: block;
   margin: 0 auto 6px;
@@ -572,6 +654,7 @@ dialog.modal-dialog::backdrop {
   padding: 14px 16px;
   overflow-y: auto;
   display: flex;
+  scrollbar-width: none;
   flex-direction: column;
   gap: 10px;
 }
@@ -727,6 +810,8 @@ body.panel-page .toast { bottom: 54px; }
   /* 头像始终是正圆，不要被小屏样式改成圆角方块 */
   .header .avatar { width: 34px; height: 34px; border-radius: 50%; }
   .header .title { font-size: 16px; }
+  .header-actions { gap: 3px; }
+  .hbtn { padding: 4px 8px; font-size: 11.5px; }
 
   .nav {
     padding: 4px 6px 6px;
@@ -751,6 +836,8 @@ body.panel-page .toast { bottom: 54px; }
   .kv { gap: 6px; }
   .kv .box { padding: 8px 10px; }
   .kv .box .v { font-size: 14px; }
+  .kv-compact .box { padding: 6px 6px; }
+  .kv-compact .box .v { font-size: 12.5px; }
 
   .row {
     padding: 10px 12px;
@@ -805,4 +892,43 @@ dialog.modal-dialog.no-frost::backdrop {
   background: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+
+dialog.modal-dialog.help-dialog {
+  width: min(620px, calc(100vw - 24px));
+  max-height: calc(100vh - 36px);
+}
+dialog.modal-dialog.help-dialog .modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 12px 16px 16px;
+}
+.help-section {
+  margin-bottom: 14px;
+}
+.help-section:last-child {
+  margin-bottom: 0;
+}
+.help-section h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: rgb(var(--accent, 58, 132, 255));
+}
+.help-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.help-list li {
+  font-size: 12.5px;
+  line-height: 1.68;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  color: inherit;
 }

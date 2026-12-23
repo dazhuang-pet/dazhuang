@@ -936,7 +936,7 @@ fn ensure_above_taskbar_ex(pet_hwnd: isize, guard: bool, immediate: bool) {
     if !lost_topmost {
         let mut cur = unsafe { GetWindow(pet_hwnd, GW_HWNDPREV) };
         let mut steps = 0;
-        while cur != 0 && steps < 128 {
+        while cur != 0 && steps < 256 {
             if unsafe { IsWindowVisible(cur) } != 0 && !ours(cur) {
                 let top = (unsafe { GetWindowLongW(cur, GWL_EXSTYLE) } & WS_EX_TOPMOST) != 0;
                 if top {
@@ -962,7 +962,7 @@ fn ensure_above_taskbar_ex(pet_hwnd: isize, guard: bool, immediate: bool) {
         }
     }
     if !menu_above && (lost_topmost || behind_taskbar) {
-        let throttle = if immediate || lost_topmost { 0 } else { 40 };
+        let throttle = if immediate || lost_topmost || behind_taskbar { 0 } else { 40 };
         raise_topmost_pair_ex(pet_hwnd, throttle, false);
     }
 }
@@ -1010,7 +1010,7 @@ pub fn ensure_pin_topmost(pet_hwnd: isize, _panel_hwnd: Option<isize>) {
     let mut obscured_fullscreen = false;
     let mut cur = unsafe { GetWindow(pet_hwnd, GW_HWNDPREV) };
     let mut steps = 0;
-    while cur != 0 && steps < 96 {
+    while cur != 0 && steps < 256 {
         if unsafe { IsWindowVisible(cur) } != 0 && !ours(cur) && !is_cloaked(cur) {
             let cls = class_of(cur);
             if cls == "#32768" {
