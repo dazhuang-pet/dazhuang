@@ -180,12 +180,13 @@ const scale2 = cfgMod.sizeToScale(35, cfgMod.resolveCharEffectiveMetrics(spec2))
 assert.ok(Math.abs((700 * 1.6 * scale2) / (700 * 0.8 * scale2) - 2) < 1e-9,
   '任意动作设为默认后 s 翻倍，桌宠渲染高度应翻倍');
 
-// ---- 5. 自动轮换不得触发交互专属动作（抓起/飞出/落地/投掷）----
+// ---- 5. 自动轮换不得触发交互专属动作（抓起/飞出/落地）；投掷可参与轮换 ----
 const eng2 = new Engine({ width: 220, height: 460, getContext: () => ({}) });
-const INTERACTION = ['struggle', 'fall', 'tumble', 'sock'];
+const INTERACTION = ['struggle', 'fall', 'tumble'];
 // 构造器未加载素材帧，hasAction 以 actionFrames 为准，测试里补齐帧表桩
 for (const a of eng2.charSpec.actions) eng2.actionFrames.set(a.id, []);
 for (const k of INTERACTION) assert.ok(eng2.isInteractionBound(k), `${k} 应判定为交互专属`);
+assert.ok(!eng2.isInteractionBound('sock'), '扔袜子（remindThrow）应可参与自动轮换');
 // 即使用户在动作页勾选了它们参与循环，顺序/随机/权重模式都不得抽中
 eng2.actionOrder = eng2.charSpec.actions.map(a => a.id);
 eng2.loopOrder = ['glance', 'struggle', 'doze', 'fall', 'tumble', 'sock', 'sad'];
@@ -216,6 +217,16 @@ eng2.act = 'glance'; eng2.shuffleBag = []; eng2.history = [];
 for (let i = 0; i < 10; i++) {
   assert.equal(eng2.pickNext(), 'glance', '误标 idle 的交互绑定动作也不得进入自动轮换');
 }
+// 扔袜子在循环清单里时顺序轮换应能抽中（选中后走完整投掷流程）
+eng2.charSpec = { ...eng2.charSpec, bindings: { default: 'glance', drag: 'struggle', throwFly: 'fall', throwLand: 'tumble', remindThrow: 'sock' } };
+eng2.loopOrder = ['glance', 'sock', 'doze'];
+eng2.act = 'glance'; eng2.seqMode = true; eng2.history = [];
+const seqSeen = [];
+for (let i = 0; i < 3; i++) { const n = eng2.pickNext(); seqSeen.push(n); eng2.act = n; }
+assert.ok(seqSeen.includes('sock'), `顺序轮换应抽中扔袜子，实际 ${seqSeen}`);
+assert.ok(!panelSrc.includes("'throwLand', 'remindThrow'"), '动作页不应禁用投掷动作的循环勾选');
+const histSrc = read('src/js/calibrator/history.js');
+assert.ok(!histSrc.includes("'throwLand', 'remindThrow'"), '导出 defaultLoop 不应排除投掷动作');
 // 手动/交互触发不受影响：setAction 仍可切到交互动作
 assert.ok(eng2.hasAction('tumble'), '交互动作本身仍存在可手动触发');
 const petMainSrc2 = read('src/js/pet/main.js');

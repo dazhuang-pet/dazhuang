@@ -3,6 +3,24 @@ import { parseZipBlob, unwrapTopFolder } from './zip.js';
 
 const RESERVED_CHAR_IDS = new Set(['dazhuang', 'dazhuang_online', 'builtin', 'default', 'assets']);
 
+function isLocalOrPrivateHost(hostname) {
+  const h = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return false;
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local')) return true;
+  if (h === '0.0.0.0') return true;
+  if (h.includes(':') && (h === '::1' || h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd'))) return true;
+  const ipv4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+    if (a === 127 || a === 10 || a === 0) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+  }
+  return false;
+}
+
 export function validateRemoteCharacterUrl(rawUrl) {
   const clean = String(rawUrl || '').trim();
   if (!clean) throw new Error('请输入在线角色 URL（支持 character.json 或 .zip/.deskboy）');
@@ -16,6 +34,17 @@ export function validateRemoteCharacterUrl(rawUrl) {
     throw new Error('仅支持 http:// 或 https:// 在线地址');
   }
   return parsed.href;
+}
+
+export function inspectRemoteCharacterUrl(rawUrl) {
+  const url = validateRemoteCharacterUrl(rawUrl);
+  const parsed = new URL(url);
+  const isInsecure = parsed.protocol === 'http:';
+  const isLocalOrPrivate = isLocalOrPrivateHost(parsed.hostname);
+  const warnings = [];
+  if (isInsecure) warnings.push('未加密 HTTP 连接');
+  if (isLocalOrPrivate) warnings.push('本地回环或内网地址');
+  return { url, isInsecure, isLocalOrPrivate, warnings };
 }
 
 export function normalizeRelAssetPath(rawPath) {

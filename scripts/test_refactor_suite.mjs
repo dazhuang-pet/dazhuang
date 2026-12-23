@@ -181,7 +181,7 @@ await test('character.js 内置角色版本号与 Manifest 规范化单测', asy
   if (typeof globalThis.window === 'undefined') Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }, configurable: true });
   globalThis.window = { addEventListener() {}, location: { search: '' } };
   const charMod = await import('../src/js/character.js');
-  assert.equal(charMod.BUILTIN_DAZHUANG.version, '3.0.0-0-Dev.57');
+  assert.equal(charMod.BUILTIN_DAZHUANG.version, '3.0.0-0-Dev.60');
   assert.ok(charMod.BUILTIN_DAZHUANG.actions.length >= 10);
   const norm = charMod.normalizeManifest({
     id: 'test_pet',
@@ -2442,7 +2442,7 @@ test('Dev.46: 在线 URL 角色导入链路与外观页「导入 URL」按钮校
   const dUrlIdx = lookSrc.indexOf('id="btn-imp-url">导入 URL</button>');
   assert.ok(dZipIdx > 0 && dUrlIdx > dZipIdx && dUrlIdx - dZipIdx < 120,
     '外观页桌面端「导入 ZIP」紧后面必须新增「导入 URL」按钮');
-  assert.ok(lookSrc.includes('validateRemoteCharacterUrl') && lookSrc.includes('installRemoteCharacterPackage'),
+  assert.ok((lookSrc.includes('validateRemoteCharacterUrl') || lookSrc.includes('inspectRemoteCharacterUrl')) && lookSrc.includes('installRemoteCharacterPackage'),
     '外观页「导入 URL」必须复用统一 URL 导入校验与安装链路');
 });
 
@@ -2593,4 +2593,57 @@ test('锚点单帧编辑不扩散、点击同步一次性全帧一致 + 状态�
     '状态栏文字必须单行省略');
   assert.ok(/\.canvas-wrap \{\r?\n\s*flex: 1;/.test(html),
     '画布区保持 flex:1 占满剩余空间');
+});
+
+test('Dev.58 回归：安卓端仅保留 ZIP 导入、URL 安全提示与异构 DPI 面板显示器匹配', async () => {
+  const lookSrc = fs.readFileSync(path.join(root, 'src/js/panel/page_look.js'), 'utf8');
+  const androidStart = lookSrc.indexOf('bridge.isAndroid() ? `');
+  const androidEnd = lookSrc.indexOf("` : '')}", androidStart);
+  assert.ok(androidStart > 0 && androidEnd > androidStart, '应能定位外观页安卓分支');
+  const androidBlock = lookSrc.slice(androidStart, androidEnd);
+  assert.ok(androidBlock.includes('id="btn-imp-zip"'), '安卓端必须保留导入 ZIP 按钮');
+  assert.ok(!androidBlock.includes('id="btn-imp-url"'), '安卓端不得渲染导入 URL 按钮');
+  assert.ok(!androidBlock.includes('id="btn-imp-dir"'), '安卓端不得渲染导入文件夹按钮');
+  assert.ok(lookSrc.includes('id="btn-imp-dir"') && lookSrc.includes('id="btn-imp-zip"') && lookSrc.includes('id="btn-imp-url"'),
+    '桌面端仍须保留文件夹/ZIP/URL 三种导入');
+  assert.ok(lookSrc.includes("if (bridge.isAndroid && bridge.isAndroid())"),
+    '外观页导入事件入口必须提前拦截安卓端');
+
+  const ioSrc = fs.readFileSync(path.join(root, 'src/js/calibrator/io.js'), 'utf8');
+  const urlFnStart = ioSrc.indexOf('export async function loadFromRemoteUrl(');
+  const urlFnHead = ioSrc.slice(urlFnStart, urlFnStart + 260);
+  assert.ok(urlFnHead.includes('bridge.isAndroid && bridge.isAndroid()'),
+    'loadFromRemoteUrl 必须在发起网络请求前提前拦截安卓端');
+  assert.ok(ioSrc.includes("if ($('btnPickDir')) $('btnPickDir').hidden = true;"),
+    '安卓端角色助手应隐藏文件夹与在线 URL 导入入口');
+
+  const ri = await import('../src/js/shared/remote_import.js');
+  const safe = ri.inspectRemoteCharacterUrl('https://example.com/a/character.json');
+  assert.equal(safe.isInsecure, false);
+  assert.equal(safe.isLocalOrPrivate, false);
+  assert.equal(safe.warnings.length, 0);
+
+  const localHttp = ri.inspectRemoteCharacterUrl('http://127.0.0.1:8080/pack.zip');
+  assert.equal(localHttp.isInsecure, true);
+  assert.equal(localHttp.isLocalOrPrivate, true);
+  assert.ok(localHttp.warnings.length === 2, 'http 本地回环应同时标记不安全与本地地址');
+
+  const privHttp = ri.inspectRemoteCharacterUrl('http://192.168.1.10/character.json');
+  assert.equal(privHttp.isLocalOrPrivate, true);
+  const localhostHttp = ri.inspectRemoteCharacterUrl('http://localhost:3000/character.json');
+  assert.equal(localhostHttp.isLocalOrPrivate, true);
+  const ipv6Local = ri.inspectRemoteCharacterUrl('http://[::1]:8080/a.zip');
+  assert.equal(ipv6Local.isLocalOrPrivate, true);
+  assert.equal(ri.inspectRemoteCharacterUrl('https://fd.example.com/a.zip').isLocalOrPrivate, false,
+    '以 fc/fd 开头的公网域名不得误判为内网');
+  assert.equal(ri.inspectRemoteCharacterUrl('http://[fd00::1]/a.zip').isLocalOrPrivate, true);
+  assert.equal(ri.inspectRemoteCharacterUrl('http://100.64.1.1/a.zip').isLocalOrPrivate, true);
+
+  const libRs = fs.readFileSync(path.join(root, 'src-tauri/src/lib.rs'), 'utf8');
+  const opens = (libRs.match(/\{/g) || []).length;
+  const closes = (libRs.match(/\}/g) || []).length;
+  assert.equal(opens - closes, 0, 'src-tauri/src/lib.rs 大括号必须配平');
+  assert.equal((libRs.match(/\.unwrap\(\)/g) || []).length, 0, 'src-tauri/src/lib.rs 不应引入 .unwrap()');
+  assert.ok(libRs.includes('let origin_mon = all_mons') && libRs.includes('sx >= m.x && sx < m.x + m.w'),
+    'open_panel 必须先按物理左上角匹配所在显示器再计算中心点');
 });

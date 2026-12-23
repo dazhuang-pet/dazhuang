@@ -1,27 +1,6 @@
 {
   "actions": [
     {
-      "id": "glance",
-      "label": "张望",
-      "category": "idle",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "e444b9ae.webp",
-          "ax": 184,
-          "ay": 390,
-          "s": 1,
-          "refSize": [
-            356,
-            518
-          ]
-        }
-      ],
       "blink": {
         "eyeFixed": [
           [
@@ -40,6 +19,11 @@
         "mode": "auto",
         "userEdited": true
       },
+      "category": "idle",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -56,43 +40,39 @@
           "period": 3.2
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 184,
+          "ay": 390,
+          "file": "e444b9ae.webp",
+          "refSize": [
+            356,
+            518
+          ],
+          "s": 1
+        }
+      ],
+      "id": "glance",
+      "label": "张望",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
+          "ax": 394,
+          "ay": 594,
           "blink": {
             "eyeFixed": [
               [
-                187,
-                119,
-                218,
-                143
+                399,
+                160,
+                449,
+                198
               ],
               [
-                239,
-                118,
-                254,
-                142
-              ]
-            ],
-            "mode": "auto",
-            "userEdited": true
-          },
-          "userEdited": true
-        },
-        "std_white": {
-          "blink": {
-            "eyeFixed": [
-              [
-                187,
-                119,
-                219,
-                144
-              ],
-              [
-                239,
-                118,
-                253,
-                142
+                482,
+                158,
+                506,
+                197
               ]
             ],
             "mode": "auto",
@@ -102,15 +82,87 @@
             "amp": 4.5,
             "angle": -1,
             "box": [
-              0.208,
-              0.766,
-              0.88,
-              0.974
+              0.284,
+              0.808,
+              0.783,
+              1
             ],
             "enabled": true,
             "mode": "sway",
-            "period": 3.2
+            "period": 3.2,
+            "regions": [
+              {
+                "amp": 4.5,
+                "angle": -1,
+                "box": [
+                  0.284,
+                  0.808,
+                  0.783,
+                  1
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3.2
+              }
+            ]
           },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6247,
+          "userEdited": true
+        },
+        "std_white": {
+          "ax": 397,
+          "ay": 592,
+          "blink": {
+            "eyeFixed": [
+              [
+                398,
+                160,
+                449,
+                200
+              ],
+              [
+                481,
+                158,
+                504,
+                197
+              ]
+            ],
+            "mode": "auto",
+            "userEdited": true
+          },
+          "microMotion": {
+            "amp": 4.5,
+            "angle": -1,
+            "box": [
+              0.284,
+              0.787,
+              0.781,
+              1
+            ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3.2,
+            "regions": [
+              {
+                "amp": 4.5,
+                "angle": -1,
+                "box": [
+                  0.284,
+                  0.787,
+                  0.781,
+                  1
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3.2
+              }
+            ]
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.625,
           "userEdited": true
         },
         "summer_barefoot": {
@@ -391,30 +443,10 @@
           "s": 1,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "doze",
-      "label": "犯困托腮",
-      "category": "idle",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "e1abd8e0.webp",
-          "ax": 165,
-          "ay": 390,
-          "s": 1,
-          "refSize": [
-            330,
-            518
-          ]
-        }
-      ],
       "blink": {
         "eyeFixed": [
           [
@@ -435,6 +467,11 @@
         "mode": "auto",
         "userEdited": true
       },
+      "category": "idle",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -451,51 +488,68 @@
           "period": 3.6,
           "regions": [
             {
-              "enabled": true,
-              "mode": "sway",
               "amp": 4,
-              "period": 3.6,
               "angle": -1.2,
               "box": [
                 0.16,
                 0.79,
                 0.909,
                 0.99
-              ]
+              ],
+              "enabled": true,
+              "mode": "sway",
+              "period": 3.6
             },
             {
-              "enabled": true,
-              "mode": "zzz",
               "amp": 6,
-              "period": 2.6,
               "angle": 0,
               "box": [
                 0.52,
                 0.04,
                 0.78,
                 0.28
-              ]
+              ],
+              "enabled": true,
+              "mode": "zzz",
+              "period": 2.6
             }
           ]
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 165,
+          "ay": 390,
+          "file": "e1abd8e0.webp",
+          "refSize": [
+            330,
+            518
+          ],
+          "s": 1
+        }
+      ],
+      "id": "doze",
+      "label": "犯困托腮",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
+          "ax": 385,
+          "ay": 594,
           "blink": {
             "eyeFixed": [
               [
-                125,
-                147,
-                165,
-                170,
+                321,
+                205,
+                385,
+                242,
                 -7.1
               ],
               [
-                191,
-                144,
-                227,
-                166,
+                426,
+                200,
+                484,
+                235,
                 1
               ]
             ],
@@ -506,10 +560,10 @@
             "amp": 4,
             "angle": -1.2,
             "box": [
-              0.16,
-              0.79,
-              0.909,
-              0.99
+              0.267,
+              0.813,
+              0.782,
+              1
             ],
             "enabled": true,
             "mode": "sway",
@@ -519,10 +573,10 @@
                 "amp": 4,
                 "angle": -1.2,
                 "box": [
-                  0.16,
-                  0.79,
-                  0.909,
-                  0.99
+                  0.267,
+                  0.813,
+                  0.782,
+                  1
                 ],
                 "enabled": true,
                 "mode": "sway",
@@ -532,10 +586,10 @@
                 "amp": 4,
                 "angle": 0,
                 "box": [
-                  0.723,
-                  -0.002,
-                  1.001,
-                  0.252
+                  0.654,
+                  0,
+                  0.844,
+                  0.232
                 ],
                 "enabled": true,
                 "mode": "zzz",
@@ -543,23 +597,28 @@
               }
             ]
           },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.625,
           "userEdited": true
         },
         "std_white": {
+          "ax": 385,
+          "ay": 594,
           "blink": {
             "eyeFixed": [
               [
-                125,
-                147,
-                165,
-                169,
+                321,
+                205,
+                385,
+                240,
                 -7.8
               ],
               [
-                191,
-                144,
-                227,
-                166,
+                426,
+                200,
+                484,
+                235,
                 2.7
               ]
             ],
@@ -570,10 +629,10 @@
             "amp": 4,
             "angle": -1.2,
             "box": [
-              0.16,
-              0.79,
-              0.909,
-              0.99
+              0.267,
+              0.813,
+              0.782,
+              1
             ],
             "enabled": true,
             "mode": "sway",
@@ -583,10 +642,10 @@
                 "amp": 4,
                 "angle": -1.2,
                 "box": [
-                  0.16,
-                  0.79,
-                  0.909,
-                  0.99
+                  0.267,
+                  0.813,
+                  0.782,
+                  1
                 ],
                 "enabled": true,
                 "mode": "sway",
@@ -596,10 +655,10 @@
                 "amp": 4,
                 "angle": 0,
                 "box": [
-                  0.736,
+                  0.663,
                   0,
-                  0.997,
-                  0.268
+                  0.842,
+                  0.25
                 ],
                 "enabled": true,
                 "mode": "zzz",
@@ -607,6 +666,9 @@
               }
             ]
           },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.625,
           "userEdited": true
         },
         "summer_barefoot": {
@@ -1047,33 +1109,18 @@
           "s": 1,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "sad",
-      "label": "睡着",
+      "blink": {
+        "mode": "none"
+      },
       "category": "idle",
-      "playback": "loop",
-      "frameDur": 0.24,
       "dwell": [
         8,
         20
       ],
-      "frames": [
-        {
-          "file": "090bc39e.webp",
-          "ax": 165,
-          "ay": 392,
-          "s": 0.97,
-          "refSize": [
-            337,
-            518
-          ]
-        }
-      ],
-      "blink": {
-        "mode": "none"
-      },
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -1090,45 +1137,62 @@
           "period": 4.2,
           "regions": [
             {
-              "enabled": true,
-              "mode": "sway",
               "amp": 3,
-              "period": 4.2,
               "angle": -0.6,
               "box": [
                 0.16,
                 0.792,
                 0.894,
                 0.99
-              ]
+              ],
+              "enabled": true,
+              "mode": "sway",
+              "period": 4.2
             },
             {
-              "enabled": true,
-              "mode": "zzz",
               "amp": 6,
-              "period": 2.8,
               "angle": 0,
               "box": [
                 0.52,
                 0.04,
                 0.78,
                 0.28
-              ]
+              ],
+              "enabled": true,
+              "mode": "zzz",
+              "period": 2.8
             }
           ]
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 165,
+          "ay": 392,
+          "file": "090bc39e.webp",
+          "refSize": [
+            337,
+            518
+          ],
+          "s": 0.97
+        }
+      ],
+      "id": "sad",
+      "label": "睡着",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
+          "ax": 378,
+          "ay": 597,
           "microMotion": {
             "amp": 3,
             "angle": -0.6,
             "box": [
-              0.16,
-              0.769,
-              0.894,
-              0.99
+              0.261,
+              0.79,
+              0.776,
+              1
             ],
             "enabled": true,
             "mode": "sway",
@@ -1138,10 +1202,10 @@
                 "amp": 3,
                 "angle": -0.6,
                 "box": [
-                  0.16,
-                  0.769,
-                  0.894,
-                  0.99
+                  0.261,
+                  0.79,
+                  0.776,
+                  1
                 ],
                 "enabled": true,
                 "mode": "sway",
@@ -1151,10 +1215,10 @@
                 "amp": 3,
                 "angle": 0,
                 "box": [
-                  0.729,
-                  0.004,
-                  0.997,
-                  0.278
+                  0.661,
+                  0,
+                  0.849,
+                  0.26
                 ],
                 "enabled": true,
                 "mode": "zzz",
@@ -1162,17 +1226,22 @@
               }
             ]
           },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6063,
           "userEdited": true
         },
         "std_white": {
+          "ax": 379,
+          "ay": 597,
           "microMotion": {
             "amp": 3,
             "angle": -0.6,
             "box": [
-              0.16,
-              0.792,
-              0.894,
-              0.99
+              0.263,
+              0.815,
+              0.776,
+              1
             ],
             "enabled": true,
             "mode": "sway",
@@ -1182,10 +1251,10 @@
                 "amp": 3,
                 "angle": -0.6,
                 "box": [
-                  0.16,
-                  0.792,
-                  0.894,
-                  0.99
+                  0.263,
+                  0.815,
+                  0.776,
+                  1
                 ],
                 "enabled": true,
                 "mode": "sway",
@@ -1195,10 +1264,10 @@
                 "amp": 3,
                 "angle": 0,
                 "box": [
-                  0.738,
-                  -0.001,
-                  1.001,
-                  0.272
+                  0.667,
+                  0,
+                  0.851,
+                  0.254
                 ],
                 "enabled": true,
                 "mode": "zzz",
@@ -1206,17 +1275,22 @@
               }
             ]
           },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6063,
           "userEdited": true
         },
         "summer_barefoot": {
+          "ax": 379,
+          "ay": 599,
           "microMotion": {
             "amp": 3,
             "angle": -0.6,
             "box": [
-              0.141,
-              0.769,
-              0.894,
-              0.99
+              0.253,
+              0.793,
+              0.773,
+              1
             ],
             "enabled": true,
             "mode": "sway",
@@ -1226,10 +1300,10 @@
                 "amp": 3,
                 "angle": -0.6,
                 "box": [
-                  0.141,
-                  0.769,
-                  0.894,
-                  0.99
+                  0.253,
+                  0.793,
+                  0.773,
+                  1
                 ],
                 "enabled": true,
                 "mode": "sway",
@@ -1239,10 +1313,10 @@
                 "amp": 3,
                 "angle": 0,
                 "box": [
-                  0.717,
-                  0.001,
-                  1.006,
-                  0.281
+                  0.65,
+                  0,
+                  0.846,
+                  0.274
                 ],
                 "enabled": true,
                 "mode": "zzz",
@@ -1250,6 +1324,9 @@
               }
             ]
           },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6153,
           "userEdited": true
         },
         "summer_black_inner": {
@@ -1519,30 +1596,10 @@
           "s": 0.97,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "phone",
-      "label": "玩手机",
-      "category": "idle",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "37f477e0.webp",
-          "ax": 168,
-          "ay": 368,
-          "s": 1.05,
-          "refSize": [
-            344,
-            518
-          ]
-        }
-      ],
       "blink": {
         "eyeFixed": [
           [
@@ -1563,6 +1620,11 @@
         "mode": "auto",
         "userEdited": true
       },
+      "category": "idle",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -1579,38 +1641,54 @@
           "period": 3.2
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 168,
+          "ay": 368,
+          "file": "37f477e0.webp",
+          "refSize": [
+            344,
+            518
+          ],
+          "s": 1.05
+        }
+      ],
+      "id": "phone",
+      "label": "玩手机",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
-          "ax": 169,
-          "ay": 372,
+          "ax": 358,
+          "ay": 573,
           "blink": {
             "eyeFixed": [
               [
-                92,
-                149,
-                115,
-                171,
+                256,
+                208,
+                293,
+                243,
                 5
               ],
               [
-                136,
-                142,
-                172,
-                168,
+                327,
+                197,
+                384,
+                238,
                 -13.3
               ]
             ],
-            "mode": "auto"
+            "mode": "auto",
+            "userEdited": true
           },
           "microMotion": {
             "amp": 4.5,
             "angle": 6.5,
             "box": [
-              0.031,
-              0.732,
-              0.66,
-              0.967
+              0.165,
+              0.75,
+              0.614,
+              1
             ],
             "enabled": true,
             "mode": "sway",
@@ -1620,10 +1698,10 @@
                 "amp": 4.5,
                 "angle": 6.5,
                 "box": [
-                  0.031,
-                  0.732,
-                  0.66,
-                  0.967
+                  0.165,
+                  0.75,
+                  0.614,
+                  1
                 ],
                 "enabled": true,
                 "mode": "sway",
@@ -1631,45 +1709,65 @@
               }
             ]
           },
-          "s": 1.05,
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6563,
           "userEdited": true
         },
         "std_white": {
-          "ax": 156,
-          "ay": 378,
+          "ax": 357,
+          "ay": 573,
           "blink": {
             "eyeFixed": [
               [
-                92,
-                149,
-                115,
-                171,
-                5
+                257,
+                209,
+                293,
+                244,
+                -10.8
               ],
               [
-                136,
-                142,
-                172,
-                168,
+                329,
+                197,
+                385,
+                235,
                 -13.3
               ]
             ],
-            "mode": "auto"
+            "mode": "auto",
+            "userEdited": true
           },
           "microMotion": {
             "amp": 4.5,
             "angle": 6.5,
             "box": [
-              0.051,
-              0.738,
-              0.659,
-              0.967
+              0.179,
+              0.757,
+              0.614,
+              1
             ],
             "enabled": true,
             "mode": "sway",
-            "period": 3.2
+            "period": 3.2,
+            "regions": [
+              {
+                "amp": 4.5,
+                "angle": 6.5,
+                "box": [
+                  0.179,
+                  0.757,
+                  0.614,
+                  1
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3.2
+              }
+            ]
           },
-          "s": 1.05,
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6563,
           "userEdited": true
         },
         "summer_barefoot": {
@@ -1833,15 +1931,8 @@
             "mode": "auto",
             "userEdited": true
           },
-          "s": 0.656,
-          "userEdited": true,
-          "noLegacyRef": true,
-          "proxySize": 768,
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 4.5,
-            "period": 3.2,
             "angle": 6.5,
             "box": [
               0.187,
@@ -1849,22 +1940,29 @@
               0.613,
               1
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3.2,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 4.5,
-                "period": 3.2,
                 "angle": 6.5,
                 "box": [
                   0.187,
                   0.801,
                   0.613,
                   1
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3.2
               }
             ]
-          }
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.656,
+          "userEdited": true
         },
         "summer_white_socks": {
           "ax": 378,
@@ -2017,33 +2115,18 @@
           "s": 1.05,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "bored",
-      "label": "刺眼",
+      "blink": {
+        "mode": "none"
+      },
       "category": "idle",
-      "playback": "loop",
-      "frameDur": 0.24,
       "dwell": [
         8,
         20
       ],
-      "frames": [
-        {
-          "file": "1664efa8.webp",
-          "ax": 168,
-          "ay": 368,
-          "s": 1.05,
-          "refSize": [
-            353,
-            518
-          ]
-        }
-      ],
-      "blink": {
-        "mode": "none"
-      },
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -2060,31 +2143,93 @@
           "period": 3.4
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 168,
+          "ay": 368,
+          "file": "1664efa8.webp",
+          "refSize": [
+            353,
+            518
+          ],
+          "s": 1.05
+        }
+      ],
+      "id": "bored",
+      "label": "刺眼",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
-          "ax": 155,
-          "ay": 378,
+          "ax": 350,
+          "ay": 574,
           "microMotion": {
             "amp": 4,
             "angle": 7.3,
             "box": [
-              0.062,
-              0.746,
-              0.649,
-              0.957
+              0.179,
+              0.765,
+              0.61,
+              0.993
             ],
             "enabled": true,
             "mode": "sway",
-            "period": 3.4
+            "period": 3.4,
+            "regions": [
+              {
+                "amp": 4,
+                "angle": 7.3,
+                "box": [
+                  0.179,
+                  0.765,
+                  0.61,
+                  0.993
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3.4
+              }
+            ]
           },
-          "s": 1.05,
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6563,
           "userEdited": true
         },
         "std_white": {
-          "ax": 155,
-          "ay": 377,
-          "s": 1.05,
+          "ax": 350,
+          "ay": 573,
+          "microMotion": {
+            "amp": 4,
+            "angle": 7.3,
+            "box": [
+              0.177,
+              0.801,
+              0.608,
+              0.993
+            ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3.4,
+            "regions": [
+              {
+                "amp": 4,
+                "angle": 7.3,
+                "box": [
+                  0.177,
+                  0.801,
+                  0.608,
+                  0.993
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3.4
+              }
+            ]
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6563,
           "userEdited": true
         },
         "summer_barefoot": {
@@ -2241,30 +2386,10 @@
           "s": 1.05,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "blank",
-      "label": "发呆",
-      "category": "idle",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "e5af3c2c.webp",
-          "ax": 186,
-          "ay": 371,
-          "s": 1.06,
-          "refSize": [
-            337,
-            518
-          ]
-        }
-      ],
       "blink": {
         "eyeFixed": [
           [
@@ -2285,6 +2410,11 @@
         "mode": "auto",
         "userEdited": true
       },
+      "category": "idle",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -2301,69 +2431,133 @@
           "period": 3.4
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 186,
+          "ay": 371,
+          "file": "e5af3c2c.webp",
+          "refSize": [
+            337,
+            518
+          ],
+          "s": 1.06
+        }
+      ],
+      "id": "blank",
+      "label": "发呆",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
-          "ax": 153,
-          "ay": 373,
+          "ax": 358,
+          "ay": 570,
           "blink": {
             "eyeFixed": [
               [
-                160,
-                106,
-                191,
-                128,
+                371,
+                139,
+                421,
+                174,
                 20
               ],
               [
-                211,
-                128,
-                248,
-                154,
+                453,
+                174,
+                512,
+                216,
                 27.4
               ]
             ],
-            "mode": "auto"
+            "mode": "auto",
+            "userEdited": true
           },
           "microMotion": {
             "amp": 4,
             "angle": 10,
             "box": [
-              0.047,
-              0.742,
-              0.669,
-              0.957
+              0.182,
+              0.761,
+              0.619,
+              0.993
             ],
             "enabled": true,
             "mode": "sway",
-            "period": 3.4
+            "period": 3.4,
+            "regions": [
+              {
+                "amp": 4,
+                "angle": 10,
+                "box": [
+                  0.182,
+                  0.761,
+                  0.619,
+                  0.993
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3.4
+              }
+            ]
           },
-          "s": 1.06,
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6616,
           "userEdited": true
         },
         "std_white": {
-          "ax": 153,
-          "ay": 374,
+          "ax": 359,
+          "ay": 568,
           "blink": {
             "eyeFixed": [
               [
-                160,
-                106,
-                191,
-                128,
+                370,
+                139,
+                420,
+                174,
                 20
               ],
               [
-                211,
-                128,
-                248,
-                154,
+                452,
+                174,
+                511,
+                216,
                 27.4
               ]
             ],
-            "mode": "auto"
+            "mode": "auto",
+            "userEdited": true
           },
-          "s": 1.06,
+          "microMotion": {
+            "amp": 4,
+            "angle": 10,
+            "box": [
+              0.204,
+              0.808,
+              0.614,
+              0.995
+            ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3.4,
+            "regions": [
+              {
+                "amp": 4,
+                "angle": 10,
+                "box": [
+                  0.204,
+                  0.808,
+                  0.614,
+                  0.995
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3.4
+              }
+            ]
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6625,
           "userEdited": true
         },
         "summer_barefoot": {
@@ -2502,15 +2696,8 @@
             "mode": "auto",
             "userEdited": true
           },
-          "s": 0.6608,
-          "userEdited": true,
-          "noLegacyRef": true,
-          "proxySize": 768,
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 4,
-            "period": 3.4,
             "angle": 10,
             "box": [
               0.202,
@@ -2518,22 +2705,29 @@
               0.614,
               1
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3.4,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 4,
-                "period": 3.4,
                 "angle": 10,
                 "box": [
                   0.202,
                   0.812,
                   0.614,
                   1
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3.4
               }
             ]
-          }
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6608,
+          "userEdited": true
         },
         "summer_white_socks": {
           "ax": 365,
@@ -2667,30 +2861,10 @@
           "s": 1.06,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "surprise",
-      "label": "惊讶",
-      "category": "oneshot",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "09f322d8.webp",
-          "ax": 173,
-          "ay": 366,
-          "s": 1.08,
-          "refSize": [
-            383,
-            518
-          ]
-        }
-      ],
       "blink": {
         "eyeFixed": [
           [
@@ -2711,6 +2885,11 @@
         "mode": "auto",
         "userEdited": true
       },
+      "category": "oneshot",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -2727,22 +2906,133 @@
           "period": 2.8
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 173,
+          "ay": 366,
+          "file": "09f322d8.webp",
+          "refSize": [
+            383,
+            518
+          ],
+          "s": 1.08
+        }
+      ],
+      "id": "surprise",
+      "label": "惊讶",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
+          "ax": 335,
+          "ay": 570,
+          "blink": {
+            "eyeFixed": [
+              [
+                289,
+                158,
+                339,
+                205,
+                -6.2
+              ],
+              [
+                378,
+                160,
+                437,
+                210,
+                12.1
+              ]
+            ],
+            "mode": "auto",
+            "userEdited": true
+          },
           "microMotion": {
             "amp": 4.5,
             "angle": 8.5,
             "box": [
-              0.044,
-              0.729,
-              0.599,
-              0.959
+              0.131,
+              0.747,
+              0.58,
+              0.995
             ],
             "enabled": true,
             "mode": "sway",
-            "period": 2.8
+            "period": 2.8,
+            "regions": [
+              {
+                "amp": 4.5,
+                "angle": 8.5,
+                "box": [
+                  0.131,
+                  0.747,
+                  0.58,
+                  0.995
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 2.8
+              }
+            ]
           },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6651,
+          "userEdited": true
+        },
+        "std_white": {
+          "ax": 335,
+          "ay": 567,
+          "blink": {
+            "eyeFixed": [
+              [
+                291,
+                155,
+                340,
+                205,
+                2.7
+              ],
+              [
+                380,
+                157,
+                437,
+                210,
+                6.4
+              ]
+            ],
+            "mode": "auto",
+            "userEdited": true
+          },
+          "microMotion": {
+            "amp": 4.5,
+            "angle": 8.5,
+            "box": [
+              0.147,
+              0.804,
+              0.575,
+              0.996
+            ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 2.8,
+            "regions": [
+              {
+                "amp": 4.5,
+                "angle": 8.5,
+                "box": [
+                  0.147,
+                  0.804,
+                  0.575,
+                  0.996
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 2.8
+              }
+            ]
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.675,
           "userEdited": true
         },
         "summer_barefoot": {
@@ -2859,15 +3149,8 @@
             "mode": "auto",
             "userEdited": true
           },
-          "s": 0.6655,
-          "userEdited": true,
-          "noLegacyRef": true,
-          "proxySize": 768,
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 4.5,
-            "period": 2.8,
             "angle": 8.5,
             "box": [
               0.141,
@@ -2875,22 +3158,29 @@
               0.575,
               1
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 2.8,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 4.5,
-                "period": 2.8,
                 "angle": 8.5,
                 "box": [
                   0.141,
                   0.808,
                   0.575,
                   1
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 2.8
               }
             ]
-          }
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6655,
+          "userEdited": true
         },
         "summer_white_socks": {
           "ax": 333,
@@ -2986,33 +3276,18 @@
           "s": 1.08,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "stretch",
-      "label": "伸懒腰",
+      "blink": {
+        "mode": "none"
+      },
       "category": "oneshot",
-      "playback": "loop",
-      "frameDur": 0.24,
       "dwell": [
         8,
         20
       ],
-      "frames": [
-        {
-          "file": "c0613087.webp",
-          "ax": 152,
-          "ay": 375,
-          "s": 1.25,
-          "refSize": [
-            340,
-            518
-          ]
-        }
-      ],
-      "blink": {
-        "mode": "none"
-      },
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -3029,28 +3304,93 @@
           "period": 3.2
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 152,
+          "ay": 375,
+          "file": "c0613087.webp",
+          "refSize": [
+            340,
+            518
+          ],
+          "s": 1.25
+        }
+      ],
+      "id": "stretch",
+      "label": "伸懒腰",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
+          "ax": 317,
+          "ay": 591,
           "microMotion": {
             "amp": 4,
             "angle": 8,
             "box": [
-              0.04,
-              0.764,
-              0.554,
-              0.964
+              0.174,
+              0.785,
+              0.538,
+              1
             ],
             "enabled": true,
             "mode": "sway",
-            "period": 3.2
+            "period": 3.2,
+            "regions": [
+              {
+                "amp": 4,
+                "angle": 8,
+                "box": [
+                  0.174,
+                  0.785,
+                  0.538,
+                  1
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3.2
+              }
+            ]
           },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.7799,
           "userEdited": true
         },
         "std_white": {
-          "ax": 130,
-          "ay": 388,
-          "s": 1.25,
+          "ax": 321,
+          "ay": 590,
+          "microMotion": {
+            "amp": 4,
+            "angle": 8,
+            "box": [
+              0.198,
+              0.835,
+              0.535,
+              1
+            ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3.2,
+            "regions": [
+              {
+                "amp": 4,
+                "angle": 8,
+                "box": [
+                  0.198,
+                  0.835,
+                  0.535,
+                  1
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3.2
+              }
+            ]
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.7813,
           "userEdited": true
         },
         "summer_barefoot": {
@@ -3130,15 +3470,8 @@
         "summer_white_inner": {
           "ax": 321,
           "ay": 592,
-          "s": 0.7829,
-          "userEdited": true,
-          "noLegacyRef": true,
-          "proxySize": 768,
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 4,
-            "period": 3.2,
             "angle": 8,
             "box": [
               0.199,
@@ -3146,22 +3479,29 @@
               0.535,
               0.999
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3.2,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 4,
-                "period": 3.2,
                 "angle": 8,
                 "box": [
                   0.199,
                   0.832,
                   0.535,
                   0.999
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3.2
               }
             ]
-          }
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.7829,
+          "userEdited": true
         },
         "summer_white_socks": {
           "ax": 340,
@@ -3224,33 +3564,18 @@
           "s": 1.25,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "yawn",
-      "label": "打哈欠",
+      "blink": {
+        "mode": "none"
+      },
       "category": "oneshot",
-      "playback": "loop",
-      "frameDur": 0.24,
       "dwell": [
         8,
         20
       ],
-      "frames": [
-        {
-          "file": "260bbadc.webp",
-          "ax": 185,
-          "ay": 366,
-          "s": 1.07,
-          "refSize": [
-            364,
-            518
-          ]
-        }
-      ],
-      "blink": {
-        "mode": "none"
-      },
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -3267,8 +3592,95 @@
           "period": 3.4
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 185,
+          "ay": 366,
+          "file": "260bbadc.webp",
+          "refSize": [
+            364,
+            518
+          ],
+          "s": 1.07
+        }
+      ],
+      "id": "yawn",
+      "label": "打哈欠",
+      "playback": "loop",
       "skinOverrides": {
+        "std_black": {
+          "ax": 338,
+          "ay": 565,
+          "microMotion": {
+            "amp": 4,
+            "angle": 10.8,
+            "box": [
+              0.171,
+              0.811,
+              0.573,
+              1
+            ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3.4,
+            "regions": [
+              {
+                "amp": 4,
+                "angle": 10.8,
+                "box": [
+                  0.171,
+                  0.811,
+                  0.573,
+                  1
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3.4
+              }
+            ]
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6674,
+          "userEdited": true
+        },
+        "std_white": {
+          "ax": 388,
+          "ay": 558,
+          "microMotion": {
+            "amp": 4,
+            "angle": 10.8,
+            "box": [
+              0.171,
+              0.811,
+              0.573,
+              1
+            ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3.4,
+            "regions": [
+              {
+                "amp": 4,
+                "angle": 10.8,
+                "box": [
+                  0.171,
+                  0.811,
+                  0.573,
+                  1
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3.4
+              }
+            ]
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6688,
+          "userEdited": true
+        },
         "summer_barefoot": {
           "ax": 153,
           "ay": 368,
@@ -3376,33 +3788,18 @@
           "s": 1.07,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "laugh",
-      "label": "开心大笑",
+      "blink": {
+        "mode": "none"
+      },
       "category": "oneshot",
-      "playback": "loop",
-      "frameDur": 0.24,
       "dwell": [
         8,
         20
       ],
-      "frames": [
-        {
-          "file": "51eae148.webp",
-          "ax": 180,
-          "ay": 386,
-          "s": 1.05,
-          "refSize": [
-            471,
-            517
-          ]
-        }
-      ],
-      "blink": {
-        "mode": "none"
-      },
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -3419,8 +3816,95 @@
           "period": 2.6
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 180,
+          "ay": 386,
+          "file": "51eae148.webp",
+          "refSize": [
+            471,
+            517
+          ],
+          "s": 1.05
+        }
+      ],
+      "id": "laugh",
+      "label": "开心大笑",
+      "playback": "loop",
       "skinOverrides": {
+        "std_black": {
+          "ax": 387,
+          "ay": 601,
+          "microMotion": {
+            "amp": 5,
+            "angle": 0,
+            "box": [
+              0.285,
+              0.814,
+              0.778,
+              1
+            ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 2.6,
+            "regions": [
+              {
+                "amp": 5,
+                "angle": 0,
+                "box": [
+                  0.285,
+                  0.814,
+                  0.778,
+                  1
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 2.6
+              }
+            ]
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6367,
+          "userEdited": true
+        },
+        "std_white": {
+          "ax": 397,
+          "ay": 599,
+          "microMotion": {
+            "amp": 5,
+            "angle": 0,
+            "box": [
+              0.285,
+              0.814,
+              0.778,
+              1
+            ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 2.6,
+            "regions": [
+              {
+                "amp": 5,
+                "angle": 0,
+                "box": [
+                  0.285,
+                  0.814,
+                  0.778,
+                  1
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 2.6
+              }
+            ]
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6367,
+          "userEdited": true
+        },
         "summer_barefoot": {
           "ax": 391,
           "ay": 603,
@@ -3512,15 +3996,8 @@
         "summer_white_inner": {
           "ax": 391,
           "ay": 598,
-          "s": 0.6353,
-          "userEdited": true,
-          "noLegacyRef": true,
-          "proxySize": 768,
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 5,
-            "period": 2.6,
             "angle": 0,
             "box": [
               0.284,
@@ -3528,22 +4005,29 @@
               0.777,
               1
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 2.6,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 5,
-                "period": 2.6,
                 "angle": 0,
                 "box": [
                   0.284,
                   0.815,
                   0.777,
                   1
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 2.6
               }
             ]
-          }
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6353,
+          "userEdited": true
         },
         "summer_white_socks": {
           "ax": 391,
@@ -3597,33 +4081,18 @@
           },
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "laugh2",
-      "label": "开心大笑 B",
+      "blink": {
+        "mode": "none"
+      },
       "category": "idle",
-      "playback": "loop",
-      "frameDur": 0.24,
       "dwell": [
         8,
         20
       ],
-      "frames": [
-        {
-          "file": "d92d4e0e.webp",
-          "ax": 175,
-          "ay": 385,
-          "s": 1.07,
-          "refSize": [
-            471,
-            517
-          ]
-        }
-      ],
-      "blink": {
-        "mode": "none"
-      },
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -3640,8 +4109,95 @@
           "period": 2.6
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 175,
+          "ay": 385,
+          "file": "d92d4e0e.webp",
+          "refSize": [
+            471,
+            517
+          ],
+          "s": 1.07
+        }
+      ],
+      "id": "laugh2",
+      "label": "开心大笑 B",
+      "playback": "loop",
       "skinOverrides": {
+        "std_black": {
+          "ax": 389,
+          "ay": 581,
+          "microMotion": {
+            "amp": 5,
+            "angle": 0,
+            "box": [
+              0.293,
+              0.79,
+              0.733,
+              1
+            ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 2.6,
+            "regions": [
+              {
+                "amp": 5,
+                "angle": 0,
+                "box": [
+                  0.293,
+                  0.79,
+                  0.733,
+                  1
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 2.6
+              }
+            ]
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6688,
+          "userEdited": true
+        },
+        "std_white": {
+          "ax": 389,
+          "ay": 581,
+          "microMotion": {
+            "amp": 5,
+            "angle": 0,
+            "box": [
+              0.293,
+              0.79,
+              0.733,
+              1
+            ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 2.6,
+            "regions": [
+              {
+                "amp": 5,
+                "angle": 0,
+                "box": [
+                  0.293,
+                  0.79,
+                  0.733,
+                  1
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 2.6
+              }
+            ]
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6688,
+          "userEdited": true
+        },
         "summer_barefoot": {
           "ax": 180,
           "ay": 379,
@@ -3716,15 +4272,8 @@
         "summer_white_inner": {
           "ax": 389,
           "ay": 579,
-          "s": 0.6685,
-          "userEdited": true,
-          "noLegacyRef": true,
-          "proxySize": 768,
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 5,
-            "period": 2.6,
             "angle": 0,
             "box": [
               0.293,
@@ -3732,22 +4281,29 @@
               0.734,
               1
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 2.6,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 5,
-                "period": 2.6,
                 "angle": 0,
                 "box": [
                   0.293,
                   0.794,
                   0.734,
                   1
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 2.6
               }
             ]
-          }
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6685,
+          "userEdited": true
         },
         "summer_white_socks": {
           "ax": 385,
@@ -3801,30 +4357,10 @@
           },
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "huglegs",
-      "label": "委屈抱腿",
-      "category": "idle",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "huglegs.webp",
-          "ax": 195,
-          "ay": 462,
-          "s": 0.88,
-          "refSize": [
-            426,
-            525
-          ]
-        }
-      ],
       "blink": {
         "dur": [
           0.12,
@@ -3853,6 +4389,11 @@
         "mode": "auto",
         "userEdited": true
       },
+      "category": "idle",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -3869,7 +4410,22 @@
           "period": 3.6
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 195,
+          "ay": 462,
+          "file": "huglegs.webp",
+          "refSize": [
+            426,
+            525
+          ],
+          "s": 0.88
+        }
+      ],
+      "id": "huglegs",
+      "label": "委屈抱腿",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
           "ax": 422,
@@ -4033,10 +4589,7 @@
             "userEdited": true
           },
           "microMotion": {
-            "enabled": true,
-            "mode": "nod",
             "amp": 6,
-            "period": 3.6,
             "angle": 12.1,
             "box": [
               0.011,
@@ -4044,19 +4597,22 @@
               0.476,
               0.987
             ],
+            "enabled": true,
+            "mode": "nod",
+            "period": 3.6,
             "regions": [
               {
-                "enabled": true,
-                "mode": "nod",
                 "amp": 6,
-                "period": 3.6,
                 "angle": 12.1,
                 "box": [
                   0.011,
                   0.804,
                   0.476,
                   0.987
-                ]
+                ],
+                "enabled": true,
+                "mode": "nod",
+                "period": 3.6
               }
             ]
           },
@@ -4400,30 +4956,10 @@
           "s": 0.88,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "sniff",
-      "label": "闻袜委屈",
-      "category": "idle",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "sniff.webp",
-          "ax": 203,
-          "ay": 387,
-          "s": 1.07,
-          "refSize": [
-            426,
-            525
-          ]
-        }
-      ],
       "blink": {
         "dur": [
           0.12,
@@ -4452,6 +4988,11 @@
         "mode": "auto",
         "userEdited": true
       },
+      "category": "idle",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -4468,24 +5009,34 @@
           "period": 3.4
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 203,
+          "ay": 387,
+          "file": "sniff.webp",
+          "refSize": [
+            426,
+            525
+          ],
+          "s": 1.07
+        }
+      ],
+      "id": "sniff",
+      "label": "闻袜委屈",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
-          "ax": 212,
-          "ay": 392,
+          "ax": 204,
+          "ay": 385,
           "s": 1.07,
           "userEdited": true
         },
         "summer_barefoot": {
           "ax": 202,
           "ay": 385,
-          "s": 1.07,
-          "userEdited": true,
           "microMotion": {
-            "enabled": true,
-            "mode": "nod",
             "amp": 3.5,
-            "period": 3.4,
             "angle": -63.1,
             "box": [
               0.543,
@@ -4493,22 +5044,27 @@
               0.737,
               0.991
             ],
+            "enabled": true,
+            "mode": "nod",
+            "period": 3.4,
             "regions": [
               {
-                "enabled": true,
-                "mode": "nod",
                 "amp": 3.5,
-                "period": 3.4,
                 "angle": -63.1,
                 "box": [
                   0.543,
                   0.825,
                   0.737,
                   0.991
-                ]
+                ],
+                "enabled": true,
+                "mode": "nod",
+                "period": 3.4
               }
             ]
-          }
+          },
+          "s": 1.07,
+          "userEdited": true
         },
         "summer_black_inner": {
           "ax": 369,
@@ -4583,13 +5139,11 @@
         "summer_white_inner": {
           "ax": 405,
           "ay": 551,
-          "s": 0.6673,
-          "userEdited": true,
-          "noLegacyRef": true,
-          "proxySize": 768,
           "blink": {
-            "mode": "auto",
-            "userEdited": true,
+            "dur": [
+              0.12,
+              0.3
+            ],
             "eyeFixed": [
               [
                 347,
@@ -4610,16 +5164,11 @@
               2,
               6
             ],
-            "dur": [
-              0.12,
-              0.3
-            ]
+            "mode": "auto",
+            "userEdited": true
           },
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 6,
-            "period": 3.4,
             "angle": -63.1,
             "box": [
               0.519,
@@ -4627,22 +5176,29 @@
               0.726,
               1.003
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3.4,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 6,
-                "period": 3.4,
                 "angle": -63.1,
                 "box": [
                   0.519,
                   0.822,
                   0.726,
                   1.003
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3.4
               }
             ]
-          }
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6673,
+          "userEdited": true
         },
         "summer_white_socks": {
           "ax": 224,
@@ -4712,30 +5268,10 @@
           "s": 1.07,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "sitgrieve",
-      "label": "委屈静坐",
-      "category": "idle",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "sitgrieve.webp",
-          "ax": 212,
-          "ay": 395,
-          "s": 1.06,
-          "refSize": [
-            426,
-            525
-          ]
-        }
-      ],
       "blink": {
         "dur": [
           0.12,
@@ -4764,6 +5300,11 @@
         "mode": "auto",
         "userEdited": true
       },
+      "category": "idle",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -4780,7 +5321,22 @@
           "period": 3.6
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 212,
+          "ay": 395,
+          "file": "sitgrieve.webp",
+          "refSize": [
+            426,
+            525
+          ],
+          "s": 1.06
+        }
+      ],
+      "id": "sitgrieve",
+      "label": "委屈静坐",
+      "playback": "loop",
       "skinOverrides": {
         "summer_barefoot": {
           "blink": {
@@ -4811,12 +5367,8 @@
             "mode": "auto",
             "userEdited": true
           },
-          "userEdited": true,
           "microMotion": {
-            "enabled": true,
-            "mode": "nod",
             "amp": 3.5,
-            "period": 3.6,
             "angle": 0,
             "box": [
               0.12,
@@ -4824,22 +5376,26 @@
               0.88,
               0.99
             ],
+            "enabled": true,
+            "mode": "nod",
+            "period": 3.6,
             "regions": [
               {
-                "enabled": true,
-                "mode": "nod",
                 "amp": 3.5,
-                "period": 3.6,
                 "angle": 0,
                 "box": [
                   0.12,
                   0.808,
                   0.88,
                   0.99
-                ]
+                ],
+                "enabled": true,
+                "mode": "nod",
+                "period": 3.6
               }
             ]
-          }
+          },
+          "userEdited": true
         },
         "summer_black_inner": {
           "ax": 382,
@@ -4989,30 +5545,10 @@
           "s": 1.06,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "scratch",
-      "label": "挠头委屈",
-      "category": "idle",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "scratch.webp",
-          "ax": 210,
-          "ay": 396,
-          "s": 1.06,
-          "refSize": [
-            426,
-            525
-          ]
-        }
-      ],
       "blink": {
         "dur": [
           0.12,
@@ -5041,6 +5577,11 @@
         "mode": "auto",
         "userEdited": true
       },
+      "category": "idle",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -5057,7 +5598,22 @@
           "period": 3.6
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 210,
+          "ay": 396,
+          "file": "scratch.webp",
+          "refSize": [
+            426,
+            525
+          ],
+          "s": 1.06
+        }
+      ],
+      "id": "scratch",
+      "label": "挠头委屈",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
           "microMotion": {
@@ -5344,56 +5900,13 @@
           "userEdited": true
         },
         "summer_white_inner": {
-          "microMotion": {
-            "enabled": true,
-            "mode": "nod",
-            "amp": 3.5,
-            "period": 3.6,
-            "angle": -0.8,
-            "box": [
-              0.163,
-              0.788,
-              0.839,
-              0.999
-            ],
-            "regions": [
-              {
-                "enabled": true,
-                "mode": "nod",
-                "amp": 3.5,
-                "period": 3.6,
-                "angle": -0.8,
-                "box": [
-                  0.163,
-                  0.788,
-                  0.839,
-                  0.999
-                ]
-              },
-              {
-                "enabled": true,
-                "mode": "scratch",
-                "amp": 3.5,
-                "period": 3.6,
-                "angle": 0,
-                "box": [
-                  0.388,
-                  0.016,
-                  0.503,
-                  0.149
-                ]
-              }
-            ]
-          },
-          "userEdited": true,
           "ax": 380,
           "ay": 570,
-          "s": 0.6611,
-          "noLegacyRef": true,
-          "proxySize": 768,
           "blink": {
-            "mode": "auto",
-            "userEdited": true,
+            "dur": [
+              0.12,
+              0.3
+            ],
             "eyeFixed": [
               [
                 396,
@@ -5414,11 +5927,54 @@
               2,
               6
             ],
-            "dur": [
-              0.12,
-              0.3
+            "mode": "auto",
+            "userEdited": true
+          },
+          "microMotion": {
+            "amp": 3.5,
+            "angle": -0.8,
+            "box": [
+              0.163,
+              0.788,
+              0.839,
+              0.999
+            ],
+            "enabled": true,
+            "mode": "nod",
+            "period": 3.6,
+            "regions": [
+              {
+                "amp": 3.5,
+                "angle": -0.8,
+                "box": [
+                  0.163,
+                  0.788,
+                  0.839,
+                  0.999
+                ],
+                "enabled": true,
+                "mode": "nod",
+                "period": 3.6
+              },
+              {
+                "amp": 3.5,
+                "angle": 0,
+                "box": [
+                  0.388,
+                  0.016,
+                  0.503,
+                  0.149
+                ],
+                "enabled": true,
+                "mode": "scratch",
+                "period": 3.6
+              }
             ]
-          }
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.6611,
+          "userEdited": true
         },
         "summer_white_socks": {
           "microMotion": {
@@ -5580,30 +6136,10 @@
           },
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "footup",
-      "label": "抬脚委屈",
-      "category": "idle",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "footup.webp",
-          "ax": 167,
-          "ay": 364,
-          "s": 1.16,
-          "refSize": [
-            426,
-            525
-          ]
-        }
-      ],
       "blink": {
         "dur": [
           0.12,
@@ -5632,6 +6168,11 @@
         "mode": "auto",
         "userEdited": true
       },
+      "category": "idle",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -5648,7 +6189,22 @@
           "period": 3.2
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 167,
+          "ay": 364,
+          "file": "footup.webp",
+          "refSize": [
+            426,
+            525
+          ],
+          "s": 1.16
+        }
+      ],
+      "id": "footup",
+      "label": "抬脚委屈",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
           "ax": 208,
@@ -5769,30 +6325,10 @@
           "s": 1.16,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "liechin",
-      "label": "侧卧托腮",
-      "category": "idle",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "liechin.webp",
-          "ax": 299,
-          "ay": 341,
-          "s": 0.99,
-          "refSize": [
-            640,
-            400
-          ]
-        }
-      ],
       "blink": {
         "dur": [
           0.12,
@@ -5821,6 +6357,11 @@
         "mode": "auto",
         "userEdited": true
       },
+      "category": "idle",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -5837,9 +6378,26 @@
           "period": 3
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 299,
+          "ay": 341,
+          "file": "liechin.webp",
+          "refSize": [
+            640,
+            400
+          ],
+          "s": 0.99
+        }
+      ],
+      "id": "liechin",
+      "label": "侧卧托腮",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
+          "ax": 327,
+          "ay": 341,
           "blink": {
             "eyeFixed": [
               [
@@ -5887,9 +6445,12 @@
               }
             ]
           },
+          "s": 0.99,
           "userEdited": true
         },
         "std_white": {
+          "ax": 326,
+          "ay": 341,
           "blink": {
             "eyeFixed": [
               [
@@ -5908,7 +6469,9 @@
               ]
             ],
             "mode": "auto"
-          }
+          },
+          "s": 0.99,
+          "userEdited": true
         },
         "summer_barefoot": {
           "ax": 303,
@@ -6204,30 +6767,10 @@
           "s": 0.99,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "liehead",
-      "label": "侧卧撑头",
-      "category": "idle",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "liehead.webp",
-          "ax": 304,
-          "ay": 357,
-          "s": 0.99,
-          "refSize": [
-            640,
-            400
-          ]
-        }
-      ],
       "blink": {
         "dur": [
           0.12,
@@ -6256,6 +6799,11 @@
         "mode": "auto",
         "userEdited": true
       },
+      "category": "idle",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -6272,11 +6820,26 @@
           "period": 3
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 304,
+          "ay": 357,
+          "file": "liehead.webp",
+          "refSize": [
+            640,
+            400
+          ],
+          "s": 0.99
+        }
+      ],
+      "id": "liehead",
+      "label": "侧卧撑头",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
-          "ax": 302,
-          "ay": 343,
+          "ax": 327,
+          "ay": 346,
           "blink": {
             "dur": [
               0.12,
@@ -6305,12 +6868,13 @@
             "mode": "auto",
             "userEdited": true
           },
+          "rot": -1,
           "s": 0.99,
           "userEdited": true
         },
         "std_white": {
-          "ax": 304,
-          "ay": 345,
+          "ax": 330,
+          "ay": 343,
           "blink": {
             "dur": [
               0.12,
@@ -6698,30 +7262,10 @@
           "s": 0.99,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "lieknee",
-      "label": "侧卧扶膝",
-      "category": "idle",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "lieknee.webp",
-          "ax": 301,
-          "ay": 373,
-          "s": 0.98,
-          "refSize": [
-            640,
-            400
-          ]
-        }
-      ],
       "blink": {
         "eyeFixed": [
           [
@@ -6742,6 +7286,11 @@
         "mode": "auto",
         "userEdited": true
       },
+      "category": "idle",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -6758,9 +7307,26 @@
           "period": 3
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 301,
+          "ay": 373,
+          "file": "lieknee.webp",
+          "refSize": [
+            640,
+            400
+          ],
+          "s": 0.98
+        }
+      ],
+      "id": "lieknee",
+      "label": "侧卧扶膝",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
+          "ax": 329,
+          "ay": 368,
           "blink": {
             "eyeFixed": [
               [
@@ -6793,9 +7359,12 @@
             "mode": "sway",
             "period": 3
           },
+          "s": 0.98,
           "userEdited": true
         },
         "std_white": {
+          "ax": 337,
+          "ay": 370,
           "blink": {
             "dur": [
               0.12,
@@ -6824,6 +7393,7 @@
             "mode": "auto",
             "userEdited": true
           },
+          "s": 0.98,
           "userEdited": true
         },
         "summer_barefoot": {
@@ -6972,30 +7542,10 @@
           },
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "typing",
-      "label": "敲键盘",
-      "category": "trigger",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "typing.webp",
-          "ax": 178,
-          "ay": 368,
-          "s": 1.07,
-          "refSize": [
-            344,
-            518
-          ]
-        }
-      ],
       "blink": {
         "eyeFixed": [
           [
@@ -7016,6 +7566,11 @@
         "mode": "auto",
         "userEdited": true
       },
+      "category": "trigger",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -7032,39 +7587,54 @@
           "period": 2.4,
           "regions": [
             {
-              "enabled": true,
-              "mode": "sway",
               "amp": 4.5,
-              "period": 2.4,
               "angle": 5.2,
               "box": [
                 0.103,
                 0.784,
                 0.667,
                 0.969
-              ]
+              ],
+              "enabled": true,
+              "mode": "sway",
+              "period": 2.4
             },
             {
-              "enabled": true,
-              "mode": "typingBubbles",
               "alwaysOn": false,
               "amp": 6,
-              "period": 1.2,
               "angle": 0,
               "box": [
                 0.1,
                 0.42,
                 0.9,
                 0.66
-              ]
+              ],
+              "enabled": true,
+              "mode": "typingBubbles",
+              "period": 1.2
             }
           ]
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 178,
+          "ay": 368,
+          "file": "typing.webp",
+          "refSize": [
+            344,
+            518
+          ],
+          "s": 1.07
+        }
+      ],
+      "id": "typing",
+      "label": "敲键盘",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
-          "ax": 373,
+          "ax": 368,
           "ay": 573,
           "blink": {
             "eyeFixed": [
@@ -7202,10 +7772,7 @@
             "mode": "auto"
           },
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 4.5,
-            "period": 2.4,
             "angle": 5.2,
             "box": [
               0.083,
@@ -7213,25 +7780,26 @@
               0.716,
               0.969
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 2.4,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 4.5,
-                "period": 2.4,
                 "angle": 5.2,
                 "box": [
                   0.083,
                   0.741,
                   0.716,
                   0.969
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 2.4
               },
               {
-                "enabled": true,
-                "mode": "typingBubbles",
+                "alwaysOn": false,
                 "amp": 4.5,
-                "period": 2.4,
                 "angle": 0,
                 "box": [
                   0.084,
@@ -7239,7 +7807,9 @@
                   0.761,
                   0.607
                 ],
-                "alwaysOn": false
+                "enabled": true,
+                "mode": "typingBubbles",
+                "period": 2.4
               }
             ]
           },
@@ -7404,10 +7974,7 @@
             "userEdited": true
           },
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 4.5,
-            "period": 2.4,
             "angle": 5.2,
             "box": [
               0.218,
@@ -7415,25 +7982,26 @@
               0.622,
               1
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 2.4,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 4.5,
-                "period": 2.4,
                 "angle": 5.2,
                 "box": [
                   0.218,
                   0.811,
                   0.622,
                   1
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 2.4
               },
               {
-                "enabled": true,
-                "mode": "typingBubbles",
+                "alwaysOn": false,
                 "amp": 4.5,
-                "period": 2.4,
                 "angle": 0,
                 "box": [
                   0.191,
@@ -7441,14 +8009,16 @@
                   0.686,
                   0.619
                 ],
-                "alwaysOn": false
+                "enabled": true,
+                "mode": "typingBubbles",
+                "period": 2.4
               }
             ]
           },
-          "s": 0.6685,
-          "userEdited": true,
           "noLegacyRef": true,
-          "proxySize": 768
+          "proxySize": 768,
+          "s": 0.6685,
+          "userEdited": true
         },
         "summer_white_socks": {
           "ax": 168,
@@ -7653,30 +8223,10 @@
           },
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "shy",
-      "label": "害羞挠头",
-      "category": "trigger",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "shy.webp",
-          "ax": 203,
-          "ay": 392,
-          "s": 1,
-          "refSize": [
-            373,
-            518
-          ]
-        }
-      ],
       "blink": {
         "eyeFixed": [
           [
@@ -7695,6 +8245,11 @@
         "mode": "auto",
         "userEdited": true
       },
+      "category": "trigger",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "blush": {
           "cheeks": [
@@ -7726,35 +8281,50 @@
           "period": 3,
           "regions": [
             {
-              "enabled": true,
-              "mode": "sway",
               "amp": 4.5,
-              "period": 3,
               "angle": 0,
               "box": [
                 0.2,
                 0.8,
                 0.88,
                 0.99
-              ]
+              ],
+              "enabled": true,
+              "mode": "sway",
+              "period": 3
             },
             {
-              "enabled": true,
-              "mode": "scratch",
               "amp": 4,
-              "period": 1.6,
               "angle": 0,
               "box": [
                 0.3,
                 0.095,
                 0.475,
                 0.215
-              ]
+              ],
+              "enabled": true,
+              "mode": "scratch",
+              "period": 1.6
             }
           ]
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 203,
+          "ay": 392,
+          "file": "shy.webp",
+          "refSize": [
+            373,
+            518
+          ],
+          "s": 1
+        }
+      ],
+      "id": "shy",
+      "label": "害羞挠头",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
           "ax": 412,
@@ -7778,10 +8348,7 @@
             "userEdited": true
           },
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 4.5,
-            "period": 3,
             "angle": 0,
             "box": [
               0.257,
@@ -7789,32 +8356,35 @@
               0.808,
               1
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.257,
                   0.798,
                   0.808,
                   1
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3
               },
               {
-                "enabled": true,
-                "mode": "scratch",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.308,
                   0.081,
                   0.438,
                   0.218
-                ]
+                ],
+                "enabled": true,
+                "mode": "scratch",
+                "period": 3
               }
             ]
           },
@@ -7825,10 +8395,7 @@
         },
         "std_white": {
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 4.5,
-            "period": 3,
             "angle": 0,
             "box": [
               0.2,
@@ -7836,32 +8403,35 @@
               0.921,
               0.99
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.2,
                   0.773,
                   0.921,
                   0.99
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3
               },
               {
-                "enabled": true,
-                "mode": "scratch",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.261,
                   0.098,
                   0.43,
                   0.237
-                ]
+                ],
+                "enabled": true,
+                "mode": "scratch",
+                "period": 3
               }
             ]
           },
@@ -7886,10 +8456,7 @@
             "mode": "auto"
           },
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 4.5,
-            "period": 3,
             "angle": 0,
             "box": [
               0.2,
@@ -7897,32 +8464,35 @@
               0.88,
               0.99
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.2,
                   0.78,
                   0.88,
                   0.99
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3
               },
               {
-                "enabled": true,
-                "mode": "scratch",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.251,
                   0.108,
                   0.425,
                   0.229
-                ]
+                ],
+                "enabled": true,
+                "mode": "scratch",
+                "period": 3
               }
             ]
           },
@@ -7948,10 +8518,7 @@
             "userEdited": true
           },
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 4.5,
-            "period": 3,
             "angle": 0,
             "box": [
               0.2,
@@ -7959,32 +8526,35 @@
               0.927,
               0.99
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.2,
                   0.769,
                   0.927,
                   0.99
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3
               },
               {
-                "enabled": true,
-                "mode": "scratch",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.256,
                   0.108,
                   0.425,
                   0.233
-                ]
+                ],
+                "enabled": true,
+                "mode": "scratch",
+                "period": 3
               }
             ]
           },
@@ -8010,10 +8580,7 @@
             "userEdited": true
           },
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 4.5,
-            "period": 3,
             "angle": 0,
             "box": [
               0.2,
@@ -8021,32 +8588,35 @@
               0.925,
               0.99
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.2,
                   0.772,
                   0.925,
                   0.99
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3
               },
               {
-                "enabled": true,
-                "mode": "scratch",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.251,
                   0.101,
                   0.44,
                   0.223
-                ]
+                ],
+                "enabled": true,
+                "mode": "scratch",
+                "period": 3
               }
             ]
           },
@@ -8072,10 +8642,7 @@
             "userEdited": true
           },
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 4.5,
-            "period": 3,
             "angle": 0,
             "box": [
               0.2,
@@ -8083,32 +8650,35 @@
               0.921,
               0.99
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.2,
                   0.771,
                   0.921,
                   0.99
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3
               },
               {
-                "enabled": true,
-                "mode": "scratch",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.246,
                   0.115,
                   0.424,
                   0.226
-                ]
+                ],
+                "enabled": true,
+                "mode": "scratch",
+                "period": 3
               }
             ]
           },
@@ -8134,13 +8704,8 @@
             ],
             "mode": "auto"
           },
-          "s": 1,
-          "userEdited": true,
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 4.5,
-            "period": 3,
             "angle": 0,
             "box": [
               0.2,
@@ -8148,42 +8713,44 @@
               0.88,
               0.99
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.2,
                   0.8,
                   0.88,
                   0.99
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3
               },
               {
-                "enabled": true,
-                "mode": "scratch",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.259,
                   0.101,
                   0.431,
                   0.227
-                ]
+                ],
+                "enabled": true,
+                "mode": "scratch",
+                "period": 3
               }
             ]
-          }
+          },
+          "s": 1,
+          "userEdited": true
         },
         "vest_black": {
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 4.5,
-            "period": 3,
             "angle": 0,
             "box": [
               0.2,
@@ -8191,32 +8758,35 @@
               0.912,
               0.99
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.2,
                   0.776,
                   0.912,
                   0.99
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3
               },
               {
-                "enabled": true,
-                "mode": "scratch",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.259,
                   0.106,
                   0.428,
                   0.245
-                ]
+                ],
+                "enabled": true,
+                "mode": "scratch",
+                "period": 3
               }
             ]
           },
@@ -8244,10 +8814,7 @@
             "userEdited": true
           },
           "microMotion": {
-            "enabled": true,
-            "mode": "sway",
             "amp": 4.5,
-            "period": 3,
             "angle": 0,
             "box": [
               0.226,
@@ -8255,65 +8822,53 @@
               0.906,
               0.988
             ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3,
             "regions": [
               {
-                "enabled": true,
-                "mode": "sway",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.226,
                   0.76,
                   0.906,
                   0.988
-                ]
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3
               },
               {
-                "enabled": true,
-                "mode": "scratch",
                 "amp": 4.5,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.257,
                   0.101,
                   0.423,
                   0.239
-                ]
+                ],
+                "enabled": true,
+                "mode": "scratch",
+                "period": 3
               }
             ]
           },
           "s": 1.03,
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "sign",
-      "label": "举牌提醒",
+      "blink": {
+        "mode": "none"
+      },
       "category": "trigger",
-      "playback": "loop",
-      "frameDur": 0.24,
       "dwell": [
         8,
         20
       ],
-      "frames": [
-        {
-          "file": "sign.webp",
-          "ax": 195,
-          "ay": 383,
-          "s": 1.14,
-          "refSize": [
-            394,
-            525
-          ]
-        }
-      ],
-      "blink": {
-        "mode": "none"
-      },
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -8330,48 +8885,63 @@
           "period": 3,
           "regions": [
             {
-              "enabled": true,
-              "mode": "sway",
               "amp": 4.5,
-              "period": 3,
               "angle": 0,
               "box": [
                 0.16,
                 0.79,
                 0.86,
                 0.99
-              ]
+              ],
+              "enabled": true,
+              "mode": "sway",
+              "period": 3
             },
             {
-              "enabled": true,
-              "mode": "board",
               "alwaysOn": false,
               "amp": 6,
-              "period": 3.0,
               "angle": 0,
               "box": [
                 0.08,
                 -0.26,
                 0.92,
                 0.06
-              ]
+              ],
+              "enabled": true,
+              "mode": "board",
+              "period": 3
             }
           ]
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 195,
+          "ay": 383,
+          "file": "sign.webp",
+          "refSize": [
+            394,
+            525
+          ],
+          "s": 1.14
+        }
+      ],
+      "id": "sign",
+      "label": "举牌提醒",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
-          "ax": 195,
-          "ay": 380,
+          "ax": 386,
+          "ay": 561,
           "microMotion": {
             "amp": 4.5,
             "angle": 0,
             "box": [
-              0.16,
-              0.741,
-              0.86,
-              0.99
+              0.254,
+              0.747,
+              0.774,
+              0.995
             ],
             "enabled": true,
             "mode": "sway",
@@ -8381,10 +8951,10 @@
                 "amp": 4.5,
                 "angle": 0,
                 "box": [
-                  0.16,
-                  0.741,
-                  0.86,
-                  0.99
+                  0.254,
+                  0.747,
+                  0.774,
+                  0.995
                 ],
                 "enabled": true,
                 "mode": "sway",
@@ -8395,10 +8965,10 @@
                 "amp": 4.5,
                 "angle": 0,
                 "box": [
-                  -0.022,
-                  -0.224,
-                  1.027,
-                  0.064
+                  0.135,
+                  -0.155,
+                  0.878,
+                  0.074
                 ],
                 "enabled": true,
                 "mode": "board",
@@ -8406,7 +8976,9 @@
               }
             ]
           },
-          "s": 1.14,
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.7835,
           "userEdited": true
         },
         "std_white": {
@@ -8455,14 +9027,16 @@
           "userEdited": true
         },
         "summer_barefoot": {
+          "ax": 386,
+          "ay": 563,
           "microMotion": {
             "amp": 4.5,
             "angle": 0,
             "box": [
-              0.16,
-              0.746,
-              0.86,
-              0.99
+              0.251,
+              0.75,
+              0.777,
+              0.995
             ],
             "enabled": true,
             "mode": "sway",
@@ -8472,10 +9046,10 @@
                 "amp": 4.5,
                 "angle": 0,
                 "box": [
-                  0.16,
-                  0.746,
-                  0.86,
-                  0.99
+                  0.251,
+                  0.75,
+                  0.777,
+                  0.995
                 ],
                 "enabled": true,
                 "mode": "sway",
@@ -8486,10 +9060,10 @@
                 "amp": 4.5,
                 "angle": 0,
                 "box": [
-                  0.018,
-                  -0.169,
-                  0.996,
-                  0.062
+                  0.144,
+                  -0.164,
+                  0.879,
+                  0.063
                 ],
                 "enabled": true,
                 "mode": "board",
@@ -8497,6 +9071,9 @@
               }
             ]
           },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.7762,
           "userEdited": true
         },
         "summer_black_inner": {
@@ -8782,75 +9359,10 @@
           },
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "sock",
-      "label": "扔袜子",
-      "category": "trigger",
-      "playback": "loop",
-      "frameDur": 0.45,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "sock1.webp",
-          "ax": 258,
-          "ay": 352,
-          "s": 1.12,
-          "dur": 0.46,
-          "refSize": [
-            426,
-            517
-          ]
-        },
-        {
-          "file": "sock2.webp",
-          "ax": 205,
-          "ay": 349,
-          "s": 1.15,
-          "dur": 0.46,
-          "refSize": [
-            426,
-            517
-          ]
-        },
-        {
-          "file": "sock3.webp",
-          "ax": 243,
-          "ay": 354,
-          "s": 1.12,
-          "dur": 0.42,
-          "refSize": [
-            426,
-            517
-          ]
-        },
-        {
-          "file": "sock4.webp",
-          "ax": 178,
-          "ay": 346,
-          "s": 1.26,
-          "dur": 0.52,
-          "refSize": [
-            394,
-            525
-          ]
-        },
-        {
-          "file": "sock5.webp",
-          "ax": 171,
-          "ay": 340,
-          "s": 1.12,
-          "dur": 0.62,
-          "refSize": [
-            394,
-            525
-          ]
-        }
-      ],
       "blink": {
         "eyeFixedList": [
           [
@@ -8938,20 +9450,95 @@
         "mode": "off",
         "userEdited": true
       },
+      "category": "trigger",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false
       },
-      "userEdited": true,
+      "frameDur": 0.45,
+      "frames": [
+        {
+          "ax": 258,
+          "ay": 352,
+          "dur": 0.46,
+          "file": "sock1.webp",
+          "refSize": [
+            426,
+            517
+          ],
+          "s": 1.12
+        },
+        {
+          "ax": 205,
+          "ay": 349,
+          "dur": 0.46,
+          "file": "sock2.webp",
+          "refSize": [
+            426,
+            517
+          ],
+          "s": 1.15
+        },
+        {
+          "ax": 243,
+          "ay": 354,
+          "dur": 0.42,
+          "file": "sock3.webp",
+          "refSize": [
+            426,
+            517
+          ],
+          "s": 1.12
+        },
+        {
+          "ax": 178,
+          "ay": 346,
+          "dur": 0.52,
+          "file": "sock4.webp",
+          "refSize": [
+            394,
+            525
+          ],
+          "s": 1.26
+        },
+        {
+          "ax": 171,
+          "ay": 340,
+          "dur": 0.62,
+          "file": "sock5.webp",
+          "refSize": [
+            394,
+            525
+          ],
+          "s": 1.12
+        }
+      ],
+      "id": "sock",
+      "label": "扔袜子",
+      "playback": "loop",
+      "projectile": {
+        "file": "sockfly.webp",
+        "launchFrame": 4,
+        "origin": [
+          0.26,
+          0.28
+        ]
+      },
       "skinOverrides": {
         "std_black": {
-          "ax": 268,
-          "ay": 345,
+          "ax": 409,
+          "ay": 522,
           "frames": [
             null,
             {
-              "ax": 193,
-              "ay": 345,
-              "s": 1.15
+              "ax": 393,
+              "ay": 550,
+              "noLegacyRef": true,
+              "proxySize": 768,
+              "s": 0.6772
             },
             {
               "ax": 389,
@@ -8975,7 +9562,9 @@
               "s": 0.764
             }
           ],
-          "s": 1.12,
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.7,
           "userEdited": true
         },
         "std_white": {
@@ -9023,9 +9612,11 @@
               "s": 1.16
             },
             {
-              "ax": 164,
-              "ay": 344,
-              "s": 1.26
+              "ax": 330,
+              "ay": 522,
+              "noLegacyRef": true,
+              "proxySize": 768,
+              "s": 0.7473
             },
             {
               "ax": 447,
@@ -9285,60 +9876,9 @@
           "userEdited": true
         }
       },
-      "projectile": {
-        "file": "sockfly.webp",
-        "launchFrame": 4,
-        "origin": [
-          0.26,
-          0.28
-        ]
-      }
+      "userEdited": true
     },
     {
-      "id": "music",
-      "label": "戴耳机听歌",
-      "category": "trigger",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "hp1.webp",
-          "ax": 199,
-          "ay": 408,
-          "s": 0.98,
-          "dur": 0.24,
-          "refSize": [
-            412,
-            525
-          ]
-        },
-        {
-          "file": "hp2.webp",
-          "ax": 199,
-          "ay": 409,
-          "s": 0.98,
-          "dur": 0.24,
-          "refSize": [
-            412,
-            525
-          ]
-        },
-        {
-          "file": "hp3.webp",
-          "ax": 200,
-          "ay": 410,
-          "s": 0.98,
-          "dur": 0.24,
-          "refSize": [
-            412,
-            525
-          ]
-        }
-      ],
       "blink": {
         "eyeFixedList": [
           [
@@ -9409,39 +9949,126 @@
         "mode": "off",
         "userEdited": true
       },
+      "category": "trigger",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
           "enabled": true,
           "regions": [
             {
-              "enabled": true,
-              "mode": "notes",
               "alwaysOn": false,
               "amp": 6,
-              "period": 2.1,
               "angle": 0,
               "box": [
                 0.12,
                 -0.04,
                 0.88,
                 0.28
-              ]
+              ],
+              "enabled": true,
+              "mode": "notes",
+              "period": 2.1
             }
           ]
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 199,
+          "ay": 408,
+          "dur": 0.24,
+          "file": "hp1.webp",
+          "refSize": [
+            412,
+            525
+          ],
+          "s": 0.98
+        },
+        {
+          "ax": 199,
+          "ay": 409,
+          "dur": 0.24,
+          "file": "hp2.webp",
+          "refSize": [
+            412,
+            525
+          ],
+          "s": 0.98
+        },
+        {
+          "ax": 200,
+          "ay": 410,
+          "dur": 0.24,
+          "file": "hp3.webp",
+          "refSize": [
+            412,
+            525
+          ],
+          "s": 0.98
+        },
+        {
+          "ax": 199,
+          "ay": 409,
+          "dur": 0.24,
+          "file": "hp2.webp",
+          "refSize": [
+            412,
+            525
+          ],
+          "s": 0.98
+        }
+      ],
+      "id": "music",
+      "label": "戴耳机听歌",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
+          "ax": 412,
+          "ay": 596,
+          "frames": [
+            null,
+            {
+              "ax": 412,
+              "ay": 596,
+              "flipX": false,
+              "flipY": false,
+              "noLegacyRef": true,
+              "proxySize": 768,
+              "rot": 0,
+              "s": 0.63
+            },
+            {
+              "ax": 412,
+              "ay": 596,
+              "flipX": false,
+              "flipY": false,
+              "noLegacyRef": true,
+              "proxySize": 768,
+              "rot": 0,
+              "s": 0.63
+            },
+            {
+              "ax": 412,
+              "ay": 596,
+              "flipX": false,
+              "flipY": false,
+              "rot": 0,
+              "s": 0.63
+            }
+          ],
           "microMotion": {
             "amp": 6,
             "angle": 0,
             "box": [
-              0.005,
+              0.075,
               0,
-              0.995,
-              0.424
+              0.983,
+              0.199
             ],
             "enabled": true,
             "mode": "notes",
@@ -9452,10 +10079,10 @@
                 "amp": 6,
                 "angle": 0,
                 "box": [
-                  0.005,
+                  0.075,
                   0,
-                  0.995,
-                  0.424
+                  0.983,
+                  0.199
                 ],
                 "enabled": true,
                 "mode": "notes",
@@ -9463,17 +10090,55 @@
               }
             ]
           },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.63,
           "userEdited": true
         },
         "std_white": {
+          "ax": 415,
+          "ay": 592,
+          "frames": [
+            null,
+            {
+              "ax": 415,
+              "ay": 592,
+              "flipX": false,
+              "flipY": false,
+              "noLegacyRef": true,
+              "proxySize": 768,
+              "rot": 0,
+              "s": 0.63
+            },
+            {
+              "ax": 415,
+              "ay": 592,
+              "flipX": false,
+              "flipY": false,
+              "noLegacyRef": true,
+              "proxySize": 768,
+              "rot": 0,
+              "s": 0.63
+            },
+            {
+              "ax": 415,
+              "ay": 592,
+              "flipX": false,
+              "flipY": false,
+              "noLegacyRef": true,
+              "proxySize": 768,
+              "rot": 0,
+              "s": 0.63
+            }
+          ],
           "microMotion": {
             "amp": 6,
             "angle": 0,
             "box": [
-              -0.006,
-              -0.006,
-              1.002,
-              0.41
+              0.155,
+              0,
+              0.882,
+              0.201
             ],
             "enabled": true,
             "mode": "notes",
@@ -9484,10 +10149,10 @@
                 "amp": 6,
                 "angle": 0,
                 "box": [
-                  -0.006,
-                  -0.006,
-                  1.002,
-                  0.41
+                  0.155,
+                  0,
+                  0.882,
+                  0.201
                 ],
                 "enabled": true,
                 "mode": "notes",
@@ -9495,6 +10160,9 @@
               }
             ]
           },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.63,
           "userEdited": true
         },
         "summer_barefoot": {
@@ -9738,30 +10406,10 @@
           },
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "struggle",
-      "label": "被拎起挣扎",
-      "category": "trigger",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "struggle.webp",
-          "ax": 152,
-          "ay": 298,
-          "s": 1.1,
-          "refSize": [
-            391,
-            441
-          ]
-        }
-      ],
       "blink": {
         "eyeFixed": [
           [
@@ -9782,45 +10430,69 @@
         "mode": "off",
         "userEdited": true
       },
+      "category": "trigger",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
           "enabled": true,
           "regions": [
             {
-              "enabled": true,
-              "mode": "dizzy",
               "alwaysOn": false,
               "amp": 6,
-              "period": 2.4,
               "angle": 0,
               "box": [
                 0.48,
                 0.04,
                 0.88,
                 0.24
-              ]
+              ],
+              "enabled": true,
+              "mode": "dizzy",
+              "period": 2.4
             }
           ]
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 152,
+          "ay": 298,
+          "file": "struggle.webp",
+          "refSize": [
+            391,
+            441
+          ],
+          "s": 1.1
+        }
+      ],
+      "grabPoint": {
+        "x": 169,
+        "y": 6
+      },
+      "id": "struggle",
+      "label": "被拎起挣扎",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
-          "ax": 171,
-          "ay": 293,
+          "ax": 342,
+          "ay": 510,
           "grabPoint": {
-            "x": 165,
-            "y": 8
+            "x": 332,
+            "y": 15
           },
           "microMotion": {
             "amp": 6,
             "angle": 0,
             "box": [
-              0.581,
-              0,
-              1.021,
-              0.192
+              0.572,
+              0.001,
+              0.942,
+              0.193
             ],
             "enabled": true,
             "mode": "dizzy",
@@ -9831,10 +10503,10 @@
                 "amp": 6,
                 "angle": 0,
                 "box": [
-                  0.581,
-                  0,
-                  1.021,
-                  0.192
+                  0.572,
+                  0.001,
+                  0.942,
+                  0.193
                 ],
                 "enabled": true,
                 "mode": "dizzy",
@@ -9842,7 +10514,9 @@
               }
             ]
           },
-          "s": 1.26,
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.7255,
           "userEdited": true
         },
         "std_white": {
@@ -9896,10 +10570,7 @@
             "y": 144
           },
           "microMotion": {
-            "enabled": true,
-            "mode": "dizzy",
             "amp": 6,
-            "period": 3,
             "angle": 0,
             "box": [
               0.529,
@@ -9907,12 +10578,13 @@
               1.055,
               0.103
             ],
+            "enabled": true,
+            "mode": "dizzy",
+            "period": 3,
             "regions": [
               {
-                "enabled": true,
-                "mode": "dizzy",
+                "alwaysOn": false,
                 "amp": 6,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.529,
@@ -9920,7 +10592,9 @@
                   1.055,
                   0.103
                 ],
-                "alwaysOn": false
+                "enabled": true,
+                "mode": "dizzy",
+                "period": 3
               }
             ]
           },
@@ -10031,10 +10705,7 @@
             "y": 149
           },
           "microMotion": {
-            "enabled": true,
-            "mode": "dizzy",
             "amp": 6,
-            "period": 3,
             "angle": 0,
             "box": [
               0.552,
@@ -10042,12 +10713,13 @@
               1.007,
               0.121
             ],
+            "enabled": true,
+            "mode": "dizzy",
+            "period": 3,
             "regions": [
               {
-                "enabled": true,
-                "mode": "dizzy",
+                "alwaysOn": false,
                 "amp": 6,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.552,
@@ -10055,14 +10727,16 @@
                   1.007,
                   0.121
                 ],
-                "alwaysOn": false
+                "enabled": true,
+                "mode": "dizzy",
+                "period": 3
               }
             ]
           },
-          "s": 0.7,
-          "userEdited": true,
           "noLegacyRef": true,
-          "proxySize": 768
+          "proxySize": 768,
+          "s": 0.7,
+          "userEdited": true
         },
         "summer_white_socks": {
           "ax": 382,
@@ -10188,33 +10862,9 @@
           "userEdited": true
         }
       },
-      "grabPoint": {
-        "x": 169,
-        "y": 6
-      }
+      "userEdited": true
     },
     {
-      "id": "fall",
-      "label": "松手飞出",
-      "category": "trigger",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "fall.webp",
-          "ax": 160,
-          "ay": 352,
-          "s": 1.26,
-          "refSize": [
-            297,
-            520
-          ]
-        }
-      ],
       "blink": {
         "eyeFixed": [
           [
@@ -10234,6 +10884,11 @@
         "mode": "off",
         "userEdited": true
       },
+      "category": "trigger",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -10250,13 +10905,61 @@
           "period": 3
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 160,
+          "ay": 352,
+          "file": "fall.webp",
+          "refSize": [
+            297,
+            520
+          ],
+          "s": 1.26
+        }
+      ],
+      "id": "fall",
+      "label": "松手飞出",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
+          "ax": 400,
+          "ay": 519,
           "blink": {
             "mode": "off",
             "userEdited": true
           },
+          "microMotion": {
+            "amp": 6,
+            "angle": 0,
+            "box": [
+              0.309,
+              0.686,
+              0.6,
+              0.993
+            ],
+            "enabled": true,
+            "mode": "sway",
+            "period": 3,
+            "regions": [
+              {
+                "amp": 6,
+                "angle": 0,
+                "box": [
+                  0.309,
+                  0.686,
+                  0.6,
+                  0.993
+                ],
+                "enabled": true,
+                "mode": "sway",
+                "period": 3
+              }
+            ]
+          },
+          "noLegacyRef": true,
+          "proxySize": 768,
+          "s": 0.8663,
           "userEdited": true
         },
         "std_white": {
@@ -10378,30 +11081,10 @@
           },
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     },
     {
-      "id": "tumble",
-      "label": "落地翻滚",
-      "category": "trigger",
-      "playback": "loop",
-      "frameDur": 0.24,
-      "dwell": [
-        8,
-        20
-      ],
-      "frames": [
-        {
-          "file": "tumble.webp",
-          "ax": 222,
-          "ay": 164,
-          "s": 1.27,
-          "refSize": [
-            472,
-            221
-          ]
-        }
-      ],
       "blink": {
         "eyeFixed": [
           [
@@ -10415,6 +11098,11 @@
         "mode": "off",
         "userEdited": true
       },
+      "category": "trigger",
+      "dwell": [
+        8,
+        20
+      ],
       "effects": {
         "legSwing": false,
         "microMotion": {
@@ -10431,36 +11119,51 @@
           "period": 3,
           "regions": [
             {
-              "enabled": true,
-              "mode": "nod",
               "amp": 6,
-              "period": 3,
               "angle": 0,
               "box": [
                 0.002,
                 0.004,
                 0.386,
                 1
-              ]
+              ],
+              "enabled": true,
+              "mode": "nod",
+              "period": 3
             },
             {
-              "enabled": true,
-              "mode": "dust",
               "alwaysOn": false,
               "amp": 6,
-              "period": 1.0,
               "angle": 0,
               "box": [
                 0.15,
                 0.78,
                 0.85,
                 1.04
-              ]
+              ],
+              "enabled": true,
+              "mode": "dust",
+              "period": 1
             }
           ]
         }
       },
-      "userEdited": true,
+      "frameDur": 0.24,
+      "frames": [
+        {
+          "ax": 222,
+          "ay": 164,
+          "file": "tumble.webp",
+          "refSize": [
+            472,
+            221
+          ],
+          "s": 1.27
+        }
+      ],
+      "id": "tumble",
+      "label": "落地翻滚",
+      "playback": "loop",
       "skinOverrides": {
         "std_black": {
           "ax": 353,
@@ -10572,10 +11275,7 @@
             "userEdited": true
           },
           "microMotion": {
-            "enabled": true,
-            "mode": "nod",
             "amp": 6,
-            "period": 3,
             "angle": 0,
             "box": [
               0,
@@ -10583,25 +11283,26 @@
               0.459,
               1
             ],
+            "enabled": true,
+            "mode": "nod",
+            "period": 3,
             "regions": [
               {
-                "enabled": true,
-                "mode": "nod",
                 "amp": 6,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0,
                   0,
                   0.459,
                   1
-                ]
+                ],
+                "enabled": true,
+                "mode": "nod",
+                "period": 3
               },
               {
-                "enabled": true,
-                "mode": "dust",
+                "alwaysOn": false,
                 "amp": 6,
-                "period": 3,
                 "angle": 0,
                 "box": [
                   0.239,
@@ -10609,7 +11310,9 @@
                   0.902,
                   0.968
                 ],
-                "alwaysOn": false
+                "enabled": true,
+                "mode": "dust",
+                "period": 3
               }
             ]
           },
@@ -10919,7 +11622,8 @@
           },
           "userEdited": true
         }
-      }
+      },
+      "userEdited": true
     }
   ],
   "author": "LOWERTOP",
@@ -10927,22 +11631,22 @@
   "bindings": {
     "default": "glance",
     "drag": "struggle",
-    "throwFly": "fall",
-    "throwLand": "tumble",
-    "typing": "typing",
     "hover": "shy",
     "music": "music",
     "remindBoard": "sign",
-    "remindThrow": "sock"
+    "remindThrow": "sock",
+    "throwFly": "fall",
+    "throwLand": "tumble",
+    "typing": "typing"
   },
   "canvas": {
-    "width": 600,
-    "height": 712,
     "anchorX": 284,
     "anchorY": 496,
-    "headTopY": 125,
+    "effectiveH": 470,
     "feetY": 605,
-    "effectiveH": 470
+    "headTopY": 125,
+    "height": 712,
+    "width": 600
   },
   "defaultAction": "glance",
   "defaultLoop": [
@@ -10972,50 +11676,50 @@
   "schemaVersion": 1,
   "variants": [
     {
+      "dir": "standard/black_socks",
       "id": "std_black",
-      "name": "正装 · 黑袜",
-      "dir": "standard/black_socks"
+      "name": "正装 · 黑袜"
     },
     {
+      "dir": "standard/white_socks",
       "id": "std_white",
-      "name": "正装 · 白袜",
-      "dir": "standard/white_socks"
+      "name": "正装 · 白袜"
     },
     {
+      "dir": "vest/black_socks",
       "id": "vest_black",
-      "name": "背心 · 黑袜",
-      "dir": "vest/black_socks"
+      "name": "背心 · 黑袜"
     },
     {
+      "dir": "vest/white_socks",
       "id": "vest_white",
-      "name": "背心 · 白袜",
-      "dir": "vest/white_socks"
+      "name": "背心 · 白袜"
     },
     {
+      "dir": "summer/P_black_socks",
       "id": "summer_black_socks",
-      "name": "短裤 · 黑袜",
-      "dir": "summer/P_black_socks"
+      "name": "短裤 · 黑袜"
     },
     {
+      "dir": "summer/P_white_socks",
       "id": "summer_white_socks",
-      "name": "短裤 · 白袜",
-      "dir": "summer/P_white_socks"
+      "name": "短裤 · 白袜"
     },
     {
+      "dir": "summer/S_black_inner",
       "id": "summer_black_inner",
-      "name": "白袜 · 黑内",
-      "dir": "summer/S_black_inner"
+      "name": "白袜 · 黑内"
     },
     {
+      "dir": "summer/S_white_inner",
       "id": "summer_white_inner",
-      "name": "白袜 · 白内",
-      "dir": "summer/S_white_inner"
+      "name": "白袜 · 白内"
     },
     {
+      "dir": "summer/S_barefoot",
       "id": "summer_barefoot",
-      "name": "白内 · 光脚",
-      "dir": "summer/S_barefoot"
+      "name": "白内 · 光脚"
     }
   ],
-  "version": "3.0.0-0-Dev.57"
+  "version": "3.0.0-0-Dev.60"
 }

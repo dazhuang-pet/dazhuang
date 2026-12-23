@@ -80,7 +80,8 @@ export function buildExportManifest(variantIds = null) {
   if (CS.curSpec.avatar) raw.avatar = CS.curSpec.avatar;
   raw.defaultScale = CS.curSpec.defaultScale;
   raw.defaultAction = CS.curSpec.defaultAction;
-  const interactionBound = new Set(['drag', 'throwFly', 'throwLand', 'remindThrow']
+  // 投掷（remindThrow）可参与自动轮换并走完整流程，不列入排除
+  const interactionBound = new Set(['drag', 'throwFly', 'throwLand']
     .map(slot => CS.curSpec.bindings && CS.curSpec.bindings[slot]).filter(Boolean));
   raw.defaultLoop = CS.curSpec.actions
     .filter(a => a.category !== 'trigger' && !interactionBound.has(a.id)).map(a => a.id);

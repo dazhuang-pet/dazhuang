@@ -9,7 +9,7 @@ import { CS, GITHUB_ASSETS_BASE, assetKey, buildUniqueVariantId, collectUsedChar
 import { buildSpecFromVirtualFiles } from './importer.js';
 import { STATIC_COMPRESSIBLE_EXT_RE, assetRootFor, canvasToRuntimeProxyBytes, ensureWebpExt, getActionMedia, isWebpBytes, isAnimatedWebpBytes, transcodeBytesToWebp } from './media.js';
 import { buildExportManifest, canAutoSaveNow, isDirty, markDirtyAndScheduleAutoSave, performRedo, performUndo, saveAllChanges, syncCanvasInputs, updateExportBox, updateSaveUI } from './history.js';
-import { validateRemoteCharacterUrl, fetchRemoteCharacterPackage, installRemoteCharacterPackage } from '../shared/remote_import.js';
+import { inspectRemoteCharacterUrl, fetchRemoteCharacterPackage, installRemoteCharacterPackage } from '../shared/remote_import.js';
 import { loadCharacterSpec, scheduleDraw } from './renderer.js';
 import { canModifyCurCharMeta, refreshListRow, renderActionList, renderSourceSelectors, selectAction, syncInputs } from './actions_ui.js';
 import { appendPickedImageFiles, deleteSelectedBox } from './main.js';
@@ -531,7 +531,17 @@ async function loadNativeImportedCharacter(entry) {
   setToast(entry.notice ? `已导入角色「${finalName}」· ${entry.notice}` : `已导入角色「${finalName}」`);
 }
 
+if (bridge.isAndroid && bridge.isAndroid()) {
+  if ($('btnPickDir')) $('btnPickDir').hidden = true;
+  if ($('btnLoadUrl')) $('btnLoadUrl').hidden = true;
+  if ($('remoteUrl')) $('remoteUrl').hidden = true;
+}
+
 $('btnPickDir').onclick = async () => {
+  if (bridge.isAndroid && bridge.isAndroid()) {
+    setToast('安卓端仅支持导入 ZIP 角色包', true);
+    return;
+  }
   if (bridge.isDesktop()) {
     try {
       const entry = await bridge.importCharacterFolder();
@@ -544,6 +554,11 @@ $('btnPickDir').onclick = async () => {
   $('inDir').click();
 };
 $('inDir').onchange = async e => {
+  if (bridge.isAndroid && bridge.isAndroid()) {
+    e.target.value = '';
+    setToast('安卓端仅支持导入 ZIP 角色包', true);
+    return;
+  }
   const files = Array.from(e.target.files || []);
   e.target.value = '';
   if (!files.length) return;
@@ -628,13 +643,21 @@ wrap.addEventListener('drop', async e => {
 });
 
 export async function loadFromRemoteUrl(url) {
-  let clean;
+  if (bridge.isAndroid && bridge.isAndroid()) {
+    setToast('安卓端仅支持导入 ZIP 角色包，请使用「导入 ZIP」', true);
+    return;
+  }
+  let info;
   try {
-    clean = validateRemoteCharacterUrl(url);
+    info = inspectRemoteCharacterUrl(url);
   } catch (err) {
     setToast(err.message, true);
     return;
   }
+  if (info.warnings.length) {
+    setToast(`提示：${info.warnings.join('、')}，继续加载`);
+  }
+  const clean = info.url;
   const btn = $('btnLoadUrl');
   if (btn) btn.disabled = true;
   try {

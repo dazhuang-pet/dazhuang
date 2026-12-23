@@ -208,7 +208,7 @@ export function isLoopAction(key) {
 
 export function isInUserLoop(key) {
   if (!key || !engine.hasAction(key)) return false;
-  // 交互专属动作（抓起/抛飞/落地/投掷）不算自动轮换成员：
+  // 交互专属动作（抓起/抛飞/落地）不算自动轮换成员；投掷可参与轮换：
   // 拖拽结束回退、切角色保留当前动作等路径也不能把它们当日常动作恢复
   if (engine.isInteractionBound(key)) return false;
   if (engine.loopOrder && engine.loopOrder.length) return engine.loopOrder.includes(key);

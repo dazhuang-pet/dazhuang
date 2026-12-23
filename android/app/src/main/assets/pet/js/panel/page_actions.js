@@ -503,7 +503,8 @@ export function renderActions() {
           const fCount = meta && meta.frames ? meta.frames.length : 1;
           const binds = bMap.get(k) || [];
           const trig = isTriggerAction(PS.activeChar, k);
-          const interactionBound = binds.some(b => ['drag', 'throwFly', 'throwLand', 'remindThrow'].includes(b.key));
+          // 投掷（remindThrow，如扔袜子）可勾选参与轮换，选中走完整投掷流程
+          const interactionBound = binds.some(b => ['drag', 'throwFly', 'throwLand'].includes(b.key));
           const ovDur = (PS.charState.action_dur || {})[k];
           const ovDwell = (PS.charState.action_dwell || {})[k];
           const ovWeight = (PS.charState.action_weight || {})[k];

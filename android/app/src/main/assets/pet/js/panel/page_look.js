@@ -3,7 +3,7 @@ import { bridge } from '../bridge.js';
 import { getActiveCharState, setActiveCharState, actionLabelFor, fmtDuration } from '../config.js';
 import { resolveAssetUrls, resolveAvatarUrls } from '../character.js';
 import { PS, esc, openModalDialog, askText, syncActiveChar, reload, toast, saveNow, render, scaleRow, bindScaleRow } from './store.js';
-import { validateRemoteCharacterUrl, fetchRemoteCharacterPackage, installRemoteCharacterPackage } from '../shared/remote_import.js';
+import { inspectRemoteCharacterUrl, fetchRemoteCharacterPackage, installRemoteCharacterPackage } from '../shared/remote_import.js';
 
 // ---------------- 外观 ----------------
 function sortBySavedOrder(list, order, getId) {
@@ -134,7 +134,6 @@ export function renderLook() {
         <div class="hint">支持标准角色包（含 character.json）或纯 PNG / GIF / WebP 图片文件夹自动识别导入，重名将自动避让。</div>` : (bridge.isAndroid() ? `
         <div class="btn-row" style="margin-top:10px">
           <button class="btn primary" id="btn-imp-zip">导入角色 / 皮肤包 (ZIP)</button>
-          <button class="btn" id="btn-imp-url">导入 URL</button>
           <button class="btn" id="btn-exp-zip">导出当前角色 (ZIP)</button>
           ${!PS.activeChar.builtin ? '<button class="btn" id="btn-rename-char">重命名角色</button><button class="btn danger" id="btn-del-char">删除当前角色</button>' : ''}
           ${PS.activeChar.builtin && PS.activeChar.hasOverride ? '<button class="btn ghost" id="btn-reset-builtin">恢复原装默认</button>' : ''}
@@ -224,6 +223,10 @@ export function renderLook() {
 
       const impDir = scope.querySelector('#btn-imp-dir');
       if (impDir) impDir.addEventListener('click', async () => {
+        if (bridge.isAndroid && bridge.isAndroid()) {
+          toast('安卓端仅支持导入 ZIP 角色包', 2800);
+          return;
+        }
         try {
           const entry = await bridge.importCharacterFolder();
           if (entry) await switchToImported(entry);
@@ -240,24 +243,31 @@ export function renderLook() {
 
       const impUrl = scope.querySelector('#btn-imp-url');
       if (impUrl) impUrl.addEventListener('click', async () => {
+        if (bridge.isAndroid && bridge.isAndroid()) {
+          toast('安卓端仅支持导入 ZIP 角色包', 2800);
+          return;
+        }
         if (impUrl.disabled) return;
         const rawUrl = await askText({
           title: '从在线 URL 导入角色',
-          label: '支持在线 character.json 或 .zip / .deskboy 角色包（需 http:// 或 https://）',
+          label: '支持在线 character.json 或 .zip / .deskboy 角色包（推荐 https://）',
           placeholder: 'https://example.com/character.json 或 .zip',
           value: ''
         });
         if (rawUrl === null) return;
-        let cleanUrl;
+        let info;
         try {
-          cleanUrl = validateRemoteCharacterUrl(rawUrl);
+          info = inspectRemoteCharacterUrl(rawUrl);
         } catch (err) {
           toast(err.message, 3200);
           return;
         }
+        if (info.warnings.length) {
+          toast(`注意：${info.warnings.join('、')}，正在继续导入`, 2400);
+        }
         impUrl.disabled = true;
         try {
-          const pkg = await fetchRemoteCharacterPackage(cleanUrl, {
+          const pkg = await fetchRemoteCharacterPackage(info.url, {
             onProgress: msg => toast(msg, 1800)
           });
           await PS.registry.refresh();

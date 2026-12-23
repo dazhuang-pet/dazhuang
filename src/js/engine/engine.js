@@ -761,13 +761,15 @@ export class Engine {
     return null;
   }
 
-  // 交互专属动作：绑定到抓起/抛飞/落地/投掷槽位的动作只能由交互触发，
+  // 交互专属动作：绑定到抓起/抛飞/落地槽位的动作只能由交互触发，
   // 自动轮换（dwell 到期）不得抽中——否则没人碰它也会自己播落地/挣扎动画。
+  // 投掷（remindThrow，如扔袜子）不排除：轮换选中时 updateThrowMirror
+  // 会走完整投掷流程（姿势+飞袜发射），与手动预览一致。
   // 按绑定槽位判定而非 category：自定义角色把这类动作误标 idle/oneshot、
   // 或用户在动作页勾选了它们参与循环时，同样排除；手动预览与交互触发不受影响。
   isInteractionBound(key) {
     if (!key) return false;
-    return ['drag', 'throwFly', 'throwLand', 'remindThrow']
+    return ['drag', 'throwFly', 'throwLand']
       .some(slot => this.resolveBinding(slot) === key);
   }
 

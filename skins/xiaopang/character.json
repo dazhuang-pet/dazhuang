@@ -1012,6 +1012,35 @@
             "x": 609,
             "y": 78
           },
+          "microMotion": {
+            "amp": 6,
+            "angle": 0,
+            "box": [
+              0.041,
+              -0.022,
+              0.538,
+              0.22
+            ],
+            "enabled": true,
+            "mode": "dizzy",
+            "period": 3,
+            "regions": [
+              {
+                "alwaysOn": false,
+                "amp": 6,
+                "angle": 0,
+                "box": [
+                  0.041,
+                  -0.022,
+                  0.538,
+                  0.22
+                ],
+                "enabled": true,
+                "mode": "dizzy",
+                "period": 3
+              }
+            ]
+          },
           "s": 1.55,
           "userEdited": true
         }
@@ -1123,10 +1152,37 @@
             "userEdited": true
           },
           "microMotion": {
-            "enabled": false
+            "amp": 6,
+            "angle": 4,
+            "box": [
+              0.01,
+              0.387,
+              0.996,
+              0.782
+            ],
+            "enabled": true,
+            "mode": "dust",
+            "period": 3,
+            "regions": [
+              {
+                "alwaysOn": false,
+                "amp": 6,
+                "angle": 4,
+                "box": [
+                  0.01,
+                  0.387,
+                  0.996,
+                  0.782
+                ],
+                "enabled": true,
+                "mode": "dust",
+                "period": 3
+              }
+            ]
           },
           "noLegacyRef": true,
           "proxySize": 768,
+          "rot": -4,
           "s": 1.7,
           "userEdited": true
         }

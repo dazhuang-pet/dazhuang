@@ -1235,13 +1235,23 @@ async fn open_panel(app: AppHandle, state: State<'_, AppState>, page: String) ->
     let est_h = saved_h.unwrap_or(860.0).max(520.0);
     let target_mon = if has_saved_pos {
         if let (Some(sx), Some(sy)) = (saved_x, saved_y) {
-            all_mons.iter().find(|m| {
+            // 先按物理左上角匹配所在显示器（避免异构 DPI 场景用未知候选屏 scale 错算中心点），
+            // 命中后再以该屏 scale 计算中心点复核跨屏停靠归属，最后才回退到 ±16px 边缘容差
+            let origin_mon = all_mons
+                .iter()
+                .find(|m| sx >= m.x && sx < m.x + m.w && sy >= m.y && sy < m.y + m.h);
+            if let Some(m) = origin_mon {
                 let cx = sx + est_w * m.scale * 0.5;
                 let cy = sy + est_h * m.scale * 0.5;
-                cx >= m.x && cx < m.x + m.w && cy >= m.y && cy < m.y + m.h
-            }).or_else(|| all_mons.iter().find(|m| {
-                sx >= m.x - 16.0 && sx < m.x + m.w + 16.0 && sy >= m.y - 16.0 && sy < m.y + m.h + 16.0
-            }))
+                all_mons
+                    .iter()
+                    .find(|cand| cx >= cand.x && cx < cand.x + cand.w && cy >= cand.y && cy < cand.y + cand.h)
+                    .or(Some(m))
+            } else {
+                all_mons.iter().find(|m| {
+                    sx >= m.x - 16.0 && sx < m.x + m.w + 16.0 && sy >= m.y - 16.0 && sy < m.y + m.h + 16.0
+                })
+            }
         } else {
             None
         }
