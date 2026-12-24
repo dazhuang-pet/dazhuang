@@ -67,20 +67,21 @@ export function renderInteract() {
         <div class="row"><div class="grow"><div class="label">犯困冒 Z</div><div class="desc">犯困、打盹时头顶飘出 Z 气泡</div></div>${switchHtml(p.zzz !== 0, 'zzz')}</div>
         ${mobile ? '' : `
         <div class="row"><div class="grow"><div class="label">围观新建文件夹</div><div class="desc">桌面新建文件夹时偷偷传送过来围观（支持 OneDrive 重定向桌面）</div></div>${switchHtml(!!p.peek_folder, 'peek_folder')}</div>
-        <div class="row"><div class="grow"><div class="label">多只大壮</div><div class="desc">同屏显示的总数量（1 = 仅当前本体，2~6 = 额外放出同伴且带碰撞）；点任意一只都能出菜单，动作与皮肤尽量不重复</div></div>
+        <div class="row"><div class="grow"><div class="label">多只大壮</div><div class="desc">同屏显示的总数量（1 = 仅当前本体，2~6 = 额外放出同伴）；点任意一只都能出菜单，动作与皮肤尽量不重复</div></div>
           <div class="seg" id="inst-seg">
             ${[1, 2, 3, 4, 5, 6].map(n => `<button data-n="${n}" class="${(p.instances | 0) + 1 === n ? 'active' : ''}" aria-pressed="${(p.instances | 0) + 1 === n}" aria-label="同屏 ${n} 只">${n}</button>`).join('')}
           </div>
-        </div>`}
+        </div>
+        <div class="row${(p.instances | 0) <= 0 ? ' ia-disabled' : ''}" id="inst-collide-row"><div class="grow"><div class="label">多只物理碰撞</div><div class="desc">开启后多只大壮不能重叠，会互相推开；关闭后可以叠放在一起</div></div>${switchHtml(p.inst_collide !== 0, 'inst_collide', (p.instances | 0) <= 0)}</div>`}
       </div>
       <div class="${depSec}">
         <div class="section-title">阈值</div>
         <div class="row"><div class="grow"><div class="label">连戳警告次数</div><div class="desc">2.5 秒内连戳到此次数先警告（2~20）</div></div>
-          <input class="input" type="number" id="ia-warn" data-ia-dep${dep} min="2" max="20" step="1" value="${c.warnAt}" style="width:72px;text-align:right"></div>
+          <input class="input num-inline" type="number" id="ia-warn" data-ia-dep${dep} min="2" max="20" step="1" value="${c.warnAt}"></div>
         <div class="row"><div class="grow"><div class="label">连戳哭泣次数</div><div class="desc">继续连戳到此次数就哭，必须大于警告次数（≤30）</div></div>
-          <input class="input" type="number" id="ia-cry" data-ia-dep${dep} min="3" max="30" step="1" value="${c.cryAt}" style="width:72px;text-align:right"></div>
+          <input class="input num-inline" type="number" id="ia-cry" data-ia-dep${dep} min="3" max="30" step="1" value="${c.cryAt}"></div>
         <div class="row"><div class="grow"><div class="label">按压时长（秒）</div><div class="desc">按住头不动多久触发抗议（0.3~2）</div></div>
-          <input class="input" type="number" id="ia-press" data-ia-dep${dep} min="0.3" max="2" step="0.1" value="${c.pressDur}" style="width:72px;text-align:right"></div>
+          <input class="input num-inline" type="number" id="ia-press" data-ia-dep${dep} min="0.3" max="2" step="0.1" value="${c.pressDur}"></div>
       </div>
       <div class="${depSec}">
         <div class="section-title">台词自定义</div>
@@ -155,6 +156,17 @@ export function renderInteract() {
               b.classList.toggle('active', b === btn);
               b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
             });
+            const crow = scope.querySelector('#inst-collide-row');
+            if (crow) {
+              const single = PS.cfg.pet.instances <= 0;
+              crow.classList.toggle('ia-disabled', single);
+              const csw = crow.querySelector('.switch');
+              if (csw) {
+                csw.disabled = single;
+                if (single) csw.setAttribute('aria-disabled', 'true');
+                else csw.removeAttribute('aria-disabled');
+              }
+            }
             save();
           });
         });
@@ -168,11 +180,12 @@ export function renderInteract() {
         el.addEventListener('click', () => {
           const tag = el.dataset.tag || '';
           const val = !el.classList.contains('on');
-          if (tag === 'zzz' || tag === 'peek_folder') {
+          if (tag === 'zzz' || tag === 'peek_folder' || tag === 'inst_collide') {
             el.classList.toggle('on', val);
             el.setAttribute('aria-checked', val ? 'true' : 'false');
             PS.cfg.pet[tag] = val ? 1 : 0;
-            scheduleSave();
+            // 碰撞开关要实时弹开/停止，不走 350ms 防抖
+            if (tag === 'inst_collide') saveNow(); else scheduleSave();
             return;
           }
           if (!tag.startsWith('interact:')) return;
@@ -198,7 +211,7 @@ export function renderInteract() {
       const bindNum = (id, apply) => {
         const el = scope.querySelector('#' + id);
         if (!el) return;
-        el.addEventListener('change', () => {
+        el.addEventListener('input', () => {
           apply(el.value);
           PS.cfg.pet.interact = normalizeInteractConfig(cfg());
           const n = cfg();

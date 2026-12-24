@@ -334,6 +334,7 @@ const WS_EX_TOOLWINDOW: i32 = 0x0000_0080;
 const WS_EX_LAYERED: i32 = 0x0008_0000;
 const WS_EX_NOACTIVATE: i32 = 0x0800_0000;
 const SW_SHOWNOACTIVATE: i32 = 4;
+const SW_RESTORE: i32 = 9;
 const CF_UNICODETEXT: u32 = 13;
 const CF_HDROP: u32 = 15;
 const GW_HWNDPREV: u32 = 3;
@@ -734,7 +735,10 @@ pub fn set_hwnd_rect(hwnd: isize, x: i32, y: i32, w: i32, h: i32, resize: bool) 
     if hwnd == 0 {
         return;
     }
-    let flags = SWP_NOZORDER | SWP_NOACTIVATE | if resize { 0 } else { SWP_NOSIZE };
+    // 纯移动（抛飞/拖拽每帧）走异步投递：同步 SetWindowPos 会等窗口线程处理
+    // WM_WINDOWPOSCHANGING，WebView2 繁忙时 IPC 往返抖动、窗口位置一顿一跳
+    let flags = SWP_NOZORDER | SWP_NOACTIVATE
+        | if resize { 0 } else { SWP_NOSIZE | SWP_ASYNCWINDOWPOS };
     unsafe {
         SetWindowPos(hwnd, 0, x, y, w.max(1), h.max(1), flags);
     }
@@ -838,6 +842,10 @@ pub fn bring_window_to_front(hwnd: isize) {
     }
     let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER;
     unsafe {
+        // 面板已打开但被最小化时 show/SetWindowPos 不恢复，必须先 SW_RESTORE
+        if IsIconic(hwnd) != 0 {
+            ShowWindow(hwnd, SW_RESTORE);
+        }
         // 先瞬时放进 TOPMOST 再撤回 NOTOPMOST：能干净地越过全屏/普通窗口 Z 序，
         // 同时保证设置页本身不留 TOPMOST，让桌宠依然盖在设置页与任务栏之上
         SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags | SWP_NOACTIVATE);
@@ -850,10 +858,10 @@ pub fn bring_window_to_front(hwnd: isize) {
             0
         };
         if fg != 0 && fg != hwnd && fg_tid != 0 && target_tid != 0 && fg_tid != target_tid && IsHungAppWindow(fg) == 0 {
-            let attached = AttachThreadInput(target_tid, fg_tid, 1) != 0;
+            let attached = AttachThreadInput(fg_tid, target_tid, 1) != 0;
             SetForegroundWindow(hwnd);
             if attached {
-                AttachThreadInput(target_tid, fg_tid, 0);
+                AttachThreadInput(fg_tid, target_tid, 0);
             }
         } else {
             SetForegroundWindow(hwnd);

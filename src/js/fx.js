@@ -333,4 +333,4 @@ async function boot() {
   }
 }
 
-boot();
+boot().catch(e => console.error(e));

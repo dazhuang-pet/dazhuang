@@ -377,7 +377,11 @@ export function normalizeManifest(raw, meta = {}) {
     const blink = a.blink && typeof a.blink === 'object' && a.blink.mode
       ? { ...a.blink }
       : (a.blink && a.blink.closedFile ? { ...a.blink, mode: 'frame' }
-        : { mode: category === 'idle' ? 'auto' : 'none' }); // 手动角色默认自动眨眼（眼睛自动检测，检测不到不生效），显式 none/off 予以保留
+        : (a.blink && typeof a.blink === 'object' && Object.keys(a.blink).length
+          // 无 mode 但带 eyeFixed/gap/dur：保留眼框等字段只补 mode，
+          // 旧逻辑整段替换，生成器省略 mode 时眨眼与头部判定同时失效
+          ? { ...a.blink, mode: category === 'idle' ? 'auto' : 'none' }
+          : { mode: category === 'idle' ? 'auto' : 'none' })); // 手动角色默认自动眨眼（眼睛自动检测，检测不到不生效），显式 none/off 予以保留
     const gx = a.grabPoint ? numOrNull(a.grabPoint.x) : null;
     const gy = a.grabPoint ? numOrNull(a.grabPoint.y) : null;
     const grabPoint = (gx !== null && gy !== null) ? { x: gx, y: gy } : null;
@@ -430,7 +434,9 @@ export function normalizeManifest(raw, meta = {}) {
     : (bindings.default && actionMap.has(bindings.default))
       ? bindings.default
       : (actions[0] ? actions[0].id : '');
-  if (!bindings.default && defaultAction) bindings.default = defaultAction;
+  // defaultAction 与 bindings.default 必须一致：两条回退路径
+  // （defaultActionId 读前者、resolveBinding('default') 读后者）曾选不同动作
+  if (defaultAction) bindings.default = defaultAction;
   // 投掷类动作（扔袜子等）激活后一律循环回第一帧，不停留在最后一帧：
   // 带 projectile 的动作、以及绑定为 remindThrow 的动作，即使清单里写了 once 也改 loop
   for (const a of actions) {

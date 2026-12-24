@@ -178,9 +178,17 @@ export function reload() {
   const run = async () => {
     try {
       if (PS.saveTimer) saveNow(); // 防抖待保存的编辑先冲刷，防 reload 回读刷掉未落盘勾选
-      await PS.saveChain; // 等在途保存落盘再回读，防读到旧 ini 把刚勾选的动作刷掉
-      await PS.registry.refresh();
-      const text = await bridge.loadConfig();
+      // 等保存链稳定再回读：导入时 characters-changed 先于 switchToImported 到达，
+      // reload 若在新保存入队前捕获旧链、又在桌宠落盘前读 ini，会把面板刚切换的
+      // 角色覆盖回旧角色（面板/运行时/配置三方不一致）。链在回读期间变化就重读。
+      let text = '';
+      for (let attempt = 0; attempt < 4; attempt++) {
+        let chain;
+        do { chain = PS.saveChain; await chain; } while (chain !== PS.saveChain);
+        await PS.registry.refresh();
+        text = await bridge.loadConfig();
+        if (PS.saveChain === chain) break;
+      }
       PS.cfg = loadConfig(text, []);
       syncActiveChar();
       await syncAutostartFromSystem();
@@ -346,7 +354,8 @@ export function save(opts = {}) {
         await bridge.emit('panel-cmd', { cmd: 'reload', reqId }).catch(() => {});
         return;
       }
-      const wait = waitApplied(reqId);
+      // 换角色/皮肤要等桌宠解码整包素材，2.5s 确认窗不够会误报未确认且基线不更新
+      const wait = waitApplied(reqId, patch.pet.character ? 15000 : 2500);
       await bridge.emit('panel-cmd', { cmd: 'apply', patch, reqId });
       const ok = await wait;
       if (ok) {
@@ -542,9 +551,29 @@ export function scaleRow(id) {
       <div class="label">桌宠大小</div>
       <div class="slider-row">
         <input type="range" aria-label="桌宠大小" id="${id}" min="${SIZE_MIN}" max="${SIZE_MAX}" step="1" value="${curSize}">
-        <input type="number" id="${id}-num" min="${SIZE_MIN}" max="${SIZE_MAX}" step="1" value="${curSize}" style="width:62px;text-align:right" title="直接输入大小数值（${SIZE_MIN} ~ ${SIZE_MAX}，10 = 1 倍 Win10 任务栏高度 ${10 * SIZE_PX_PER_UNIT}px，默认 ${DEFAULT_SIZE}）">
+        <input class="input num-inline" type="number" aria-label="桌宠大小数值" id="${id}-num" min="${SIZE_MIN}" max="${SIZE_MAX}" step="1" value="${curSize}" title="直接输入大小数值（${SIZE_MIN} ~ ${SIZE_MAX}，10 = 1 倍 Win10 任务栏高度 ${10 * SIZE_PX_PER_UNIT}px，默认 ${DEFAULT_SIZE}）">
       </div>
     </div></div>`;
+}
+
+// 桌宠侧外部改大小（Ctrl+滚轮）同步面板：更新状态+保存基线+滑杆 DOM，
+// 基线同步保证面板后续保存不把旧大小写回桌宠
+export function applyExternalSize(size, scale) {
+  const sz = Math.round(Math.max(SIZE_MIN, Math.min(SIZE_MAX, Number(size))));
+  if (!PS.cfg || !Number.isFinite(sz)) return;
+  const sc = Number.isFinite(Number(scale)) ? Number(scale)
+    : Math.round(sizeToScale(sz, resolveCharEffectiveMetrics(PS.activeChar)) * 1000) / 1000;
+  PS.cfg.pet.size = sz;
+  PS.cfg.pet.scale = sc;
+  PS.charState = setActiveCharState(PS.cfg, PS.activeChar, { size: sz, scale: sc });
+  if (PS.saveBaseline && PS.saveBaseline.pet) {
+    PS.saveBaseline.pet.size = sz;
+    PS.saveBaseline.pet.scale = sc;
+  }
+  const range = document.getElementById('look-' + 'scale') // scaleRow('look-scale') 动态生成 id;
+  const num = document.getElementById('look-' + 'scale-num');
+  if (range) range.value = String(sz);
+  if (num && document.activeElement !== num) num.value = String(sz);
 }
 
 export function bindScaleRow(scope, id) {

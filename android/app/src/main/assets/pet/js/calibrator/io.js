@@ -13,6 +13,7 @@ import { inspectRemoteCharacterUrl, fetchRemoteCharacterPackage, installRemoteCh
 import { loadCharacterSpec, scheduleDraw } from './renderer.js';
 import { canModifyCurCharMeta, refreshListRow, renderActionList, renderSourceSelectors, selectAction, syncInputs } from './actions_ui.js';
 import { appendPickedImageFiles, deleteSelectedBox } from './main.js';
+import { getSelectedBoxOBB, syncMicroInputs, writeBoxOBB } from './geometry.js';
 
 export function openConfirmDialog({ title, html, onConfirm }) {
   $('confirmTitle').textContent = title || '确认操作';
@@ -270,6 +271,13 @@ export async function applyImportedJson(parsed) {
       cf.ax = inf.ax;
       cf.ay = inf.ay;
       cf.s = inf.s;
+      // 旋转/镜像/代理尺寸同样套用，漏掉会让导入后朝向与导出前不一致
+      if (Number.isFinite(Number(inf.rot)) && Number(inf.rot)) cf.rot = Number(inf.rot);
+      else delete cf.rot;
+      if (inf.flipX) cf.flipX = true; else delete cf.flipX;
+      if (inf.flipY) cf.flipY = true; else delete cf.flipY;
+      if (Number.isFinite(Number(inf.proxySize)) && Number(inf.proxySize) > 0) cf.proxySize = Math.round(Number(inf.proxySize));
+      else delete cf.proxySize;
       if (Number.isFinite(inf.dur)) cf.dur = inf.dur;
       cf.refSize = nextRef;
       if (inf.noLegacyRef) cf.noLegacyRef = true;
@@ -1241,6 +1249,9 @@ window.addEventListener('keydown', e => {
     }
   }
   if (inTextField || (ae && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName))) return;
+  // 焦点在五页签上时左右方向键只切页签（main.js 页签 handler），不得冒泡到这里再挪锚点
+  if (ae && ae.getAttribute && ae.getAttribute('role') === 'tab'
+    && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && CS.selectedBox) {
     if (deleteSelectedBox()) {
       e.preventDefault();
@@ -1257,6 +1268,18 @@ window.addEventListener('keydown', e => {
   e.preventDefault();
   const act = CS.curSpec.actionMap.get(CS.curActId);
   if (!act) return;
+  // 选中选区时方向键微调选区（与 Delete 删选区同口径），未选中才挪锚点/抓点
+  const mfSize = CS.lastEditorFrameSize;
+  if (CS.selectedBox && mfSize && mfSize.w > 0 && mfSize.h > 0) {
+    const obb = getSelectedBoxOBB(act, mfSize, CS.selectedBox);
+    if (obb) {
+      writeBoxOBB(act, mfSize, CS.selectedBox, { ...obb, cx: obb.cx + dx, cy: obb.cy + dy });
+      CS.previewBlinkCache = { key: '', canvas: null };
+      syncMicroInputs(); scheduleDraw();
+      markDirtyAndScheduleAutoSave({ historyKey: 'arrow_nudge_box' });
+      return;
+    }
+  }
   if (CS.editMode === 'grab') {
     const cur = effectiveGrabPoint(act) || { x: 0, y: 0 };
     setWritableGrabPoint(act, { x: cur.x + dx, y: cur.y + dy });

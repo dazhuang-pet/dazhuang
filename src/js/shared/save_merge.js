@@ -8,7 +8,7 @@ export const PANEL_PET_FIELDS = [
   'autostart', 'backlight', 'music_peak', 'right_click',
   'key_log', 'pin_topmost', 'beta_update',
   'taskbar_guard', 'zzz', 'snap_edge', 'peek_folder', 'ring_menu', 'shot_enabled', 'shot_key',
-  'summon_menu', 'instances', 'proxy_mode', 'proxy_url', 'char_order',
+  'summon_menu', 'instances', 'inst_collide', 'proxy_mode', 'proxy_url', 'char_order',
   'switch_min', 'switch_max', 'frame_speed', 'sign_phrases', 'interact',
   // 角色维度字段（此前未进 keep 清单，播放节奏保存实际丢失，一并纳入）
   'variant_order', 'hip', 'sock_black', 'action_dur', 'action_dwell', 'action_weight',
@@ -44,7 +44,12 @@ export function diffPanelPatch(baseline, cfg, charState, { reminders = false, ri
   const patch = { pet: {} };
   for (const k of PANEL_PET_FIELDS) {
     if (cur.pet[k] === undefined) continue;
-    if (!baseline || !sameVal(cur.pet[k], baseline.pet[k])) patch.pet[k] = cloneVal(cur.pet[k]);
+    // 身份字段（角色/皮肤）每次保存都下发：导入切换时桌宠解码慢、applied
+    // 确认超时会让基线停在旧角色，之后切回基线值 diff 为空、桌宠永不切换，
+    // 面板选中与运行时皮肤三方混乱。重发身份字段是幂等的，桌宠侧同值不重载。
+    if (k === 'character' || k === 'skin' || !baseline || !sameVal(cur.pet[k], baseline.pet[k])) {
+      patch.pet[k] = cloneVal(cur.pet[k]);
+    }
   }
   if (reminders) {
     patch.reminderOps = diffReminders(baseline ? baseline.reminders : null, cur.reminders);

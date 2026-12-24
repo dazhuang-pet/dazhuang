@@ -2,6 +2,7 @@
 import { bridge } from '../bridge.js';
 import { setActiveCharState, actionLabelFor } from '../config.js';
 import { BINDING_SLOTS, isTriggerAction, resolveAssetUrls, effectiveRefHFromBounds } from '../character.js';
+import { effectiveActionEditFields, buildActionEditSave } from '../shared/action_edit.js';
 import { PS, HOVER_PREVIEW_DELAY, esc, openModalDialog, availKeys, actionBindingsMap, reload, toast, scheduleSave, saveNow, save, render, bindSwitches , switchHtml } from './store.js';
 
 
@@ -66,11 +67,14 @@ export function openActionEditorModal(existingAct) {
   const bMap = actionBindingsMap(PS.activeChar);
   const currentBound = new Set(existingAct ? (bMap.get(existingAct.id) || []).map(s => s.key) : []);
   let frameSources = existingAct ? existingAct.frames.map(f => f.file) : [];
-  let closedSource = (existingAct && existingAct.blink && existingAct.blink.closedFile) || '';
-  let closedCleared = false;
-  let projectileSource = (existingAct && existingAct.projectile && existingAct.projectile.file) || '';
-
-  const f0 = existingAct && existingAct.frames && existingAct.frames[0] ? existingAct.frames[0] : {};
+  // 显示与回填必须用有效值（角色助手 skinOverrides 优先），显示基础帧值再
+  // 保存会把角色助手锚点覆盖偏离（interact.19）
+  const eff = existingAct
+    ? effectiveActionEditFields(existingAct, PS.charState.variant)
+    : { ax: null, ay: null, s: null, closedFile: '', projectileFile: '' };
+  let closedSource = eff.closedFile || '';
+  let projectileSource = eff.projectileFile || '';
+  const f0 = { ax: eff.ax, ay: eff.ay, s: eff.s };
   const bodyHtml = `
     <div class="form-grid">
       <div class="form-field">
@@ -198,9 +202,9 @@ export function openActionEditorModal(existingAct) {
         let picked;
         try { picked = await bridge.pickActionFiles(false); }
         catch (e) { return toast('选择图片失败：' + e); }
-        if (picked && picked[0]) { closedSource = picked[0]; closedCleared = false; renderFiles(); }
+        if (picked && picked[0]) { closedSource = picked[0]; renderFiles(); }
       });
-      dlg.querySelector('#clear-closed').addEventListener('click', () => { closedSource = ''; closedCleared = true; renderFiles(); });
+      dlg.querySelector('#clear-closed').addEventListener('click', () => { closedSource = ''; renderFiles(); });
       dlg.querySelector('#pick-proj').addEventListener('click', async () => {
         let picked;
         try { picked = await bridge.pickActionFiles(false); }
@@ -214,6 +218,9 @@ export function openActionEditorModal(existingAct) {
         const idRaw = dlg.querySelector('#act-id').value.trim();
         const label = dlg.querySelector('#act-label').value.trim() || idRaw;
         if (!idRaw) return toast('请填写动作 ID');
+        if (isNew && PS.activeChar.actions.some(a => a.id === idRaw)) {
+          return toast('动作 ID 已存在，换一个 ID（同名保存会覆盖原动作）');
+        }
         if (!frameSources.length) return toast('请至少选择一张动作图片');
         const category = dlg.querySelector('#act-cat').value;
         const playback = dlg.querySelector('#act-play').value;
@@ -222,67 +229,25 @@ export function openActionEditorModal(existingAct) {
         const ayVal = parseFloat(dlg.querySelector('#act-ay').value);
         const sVal = parseFloat(dlg.querySelector('#act-s').value);
 
-        const oldFrames = existingAct ? existingAct.frames : [];
-        const frames = frameSources.map((f, idx) => {
-          const prev = oldFrames[idx] || {};
-          const entry = { file: f };
-          if (idx === 0) {
-            if (Number.isFinite(axVal)) entry.ax = Math.round(axVal);
-            if (Number.isFinite(ayVal)) entry.ay = Math.round(ayVal);
-            if (Number.isFinite(sVal) && sVal > 0) entry.s = sVal;
-          } else {
-            if (Number.isFinite(prev.ax)) entry.ax = prev.ax;
-            if (Number.isFinite(prev.ay)) entry.ay = prev.ay;
-            if (Number.isFinite(prev.s)) entry.s = prev.s;
-          }
-          if (Number.isFinite(prev.dur)) entry.dur = prev.dur;
-          if (Number(prev.rot)) entry.rot = Number(prev.rot);
-          if (prev.flipX) entry.flipX = true;
-          if (prev.flipY) entry.flipY = true;
-          return entry;
-        });
-
         const bindingsPatch = {};
         dlg.querySelectorAll('input[data-bind]').forEach(cb => {
           bindingsPatch[cb.dataset.bind] = cb.checked;
         });
 
-        let nextBlink;
-        if (closedSource) {
-          nextBlink = { mode: 'frame', closedFile: closedSource };
-        } else if (!closedCleared && !isNew && existingAct && existingAct.blink && existingAct.blink.mode !== 'frame') {
-          nextBlink = { ...existingAct.blink };
-        } else {
-          nextBlink = { mode: 'none' };
-        }
-
-        const actionObj = {
-          ...(existingAct || {}),
-          id: idRaw,
-          label,
-          category,
-          playback,
-          frameDur,
-          dwell: (existingAct && existingAct.dwell) || [8, 18],
-          frames,
-          blink: nextBlink
-        };
-        if (projectileSource) {
-          actionObj.projectile = {
-            ...((existingAct && existingAct.projectile) || {}),
-            file: projectileSource
-          };
-        } else {
-          delete actionObj.projectile;
-        }
-        if (!isNew && actionObj.skinOverrides && typeof actionObj.skinOverrides === 'object') {
-          const curOv = actionObj.skinOverrides[PS.charState.variant];
-          if (curOv && typeof curOv === 'object') {
-            if (Number.isFinite(axVal)) curOv.ax = Math.round(axVal);
-            if (Number.isFinite(ayVal)) curOv.ay = Math.round(ayVal);
-            if (Number.isFinite(sVal) && sVal > 0) curOv.s = sVal;
-          }
-        }
+        // 以原始清单动作为底只 patch 改动字段，未改的锚点/眼睛/微动/
+        // refSize 等逐值保留（shared/action_edit.js，interact.19 审计）
+        const rawAction = (!isNew && PS.activeChar.raw && Array.isArray(PS.activeChar.raw.actions))
+          ? PS.activeChar.raw.actions.find(a => a && a.id === existingAct.id) : null;
+        const actionObj = buildActionEditSave({
+          existingAct, rawAction, variant: PS.charState.variant,
+          edits: {
+            id: idRaw, label, category, playback, frameDur,
+            ax: Number.isFinite(axVal) ? axVal : null,
+            ay: Number.isFinite(ayVal) ? ayVal : null,
+            s: Number.isFinite(sVal) ? sVal : null,
+            frameSources, closedSource, projectileSource,
+          },
+        });
 
         try {
           await stampEffectiveRefIfMissing();
@@ -293,8 +258,8 @@ export function openActionEditorModal(existingAct) {
             charId: PS.activeChar.id,
             action: actionObj,
             frameSources,
-            closedSource: closedSource || null,
-            projectileSource: projectileSource || null,
+            closedSource: closedSource && closedSource !== eff.closedFile ? closedSource : null,
+            projectileSource: projectileSource && projectileSource !== eff.projectileFile ? projectileSource : null,
             bindingsPatch
           });
           dlg.close('ok');
@@ -478,7 +443,7 @@ export function renderActions() {
           </div>
           <div class="form-field">
             <label for="g-frame-speed">倍速</label>
-            <input class="input left" id="g-frame-speed" type="number" min="0.2" max="4" step="0.1" value="${Number.isFinite(Number(PS.cfg.pet.frame_speed)) ? Number(PS.cfg.pet.frame_speed).toFixed(1) : '1.0'}">
+            <input class="input left" id="g-frame-speed" type="number" min="0.2" max="4" step="0.1" value="${Number.isFinite(Number(PS.cfg.pet.frame_speed)) ? String(Number(PS.cfg.pet.frame_speed)) : '1.0'}">
           </div>
         </div>
         <div class="row"><div class="grow"><div class="label">顺序播放</div>
@@ -526,6 +491,7 @@ export function renderActions() {
             </label>
             <div class="action-btns">
               <button class="btn ghost sm" data-preview="${esc(k)}">预览</button>
+              <button class="btn ghost sm" data-timing-act="${esc(k)}">节奏</button>
               ${canEdit ? `<button class="btn ghost sm" data-edit-act="${esc(k)}">编辑</button>` : ''}
               ${canDelete ? `<button class="btn danger sm" data-del-act="${esc(k)}">删</button>` : ''}
             </div>
@@ -555,7 +521,7 @@ export function renderActions() {
         PS.cfg.pet.frame_speed = Number(spd.toFixed(2));
         if (minEl) minEl.value = String(PS.cfg.pet.switch_min);
         if (maxEl) maxEl.value = String(PS.cfg.pet.switch_max);
-        if (spdEl) spdEl.value = String(PS.cfg.pet.frame_speed.toFixed(1));
+        if (spdEl) spdEl.value = String(PS.cfg.pet.frame_speed);
         refreshDwellChips();
         scheduleSave();
       };
@@ -564,7 +530,12 @@ export function renderActions() {
         if (el) {
           el.addEventListener('change', commitGlobalTiming);
           // 输入过程中即跟随显示（不回写输入框、不抢焦点），失焦/回车再规范化保存
-          if (sel !== '#g-frame-speed') el.addEventListener('input', () => {
+          if (sel === '#g-frame-speed') el.addEventListener('input', () => {
+            const spd = Math.max(0.2, Math.min(4.0, parseFloat(el.value) || 1.0));
+            PS.cfg.pet.frame_speed = Number(spd.toFixed(2));
+            scheduleSave(); // 输入即保存，未失焦关面板不丢
+          });
+          else el.addEventListener('input', () => {
             const minEl = scope.querySelector('#g-switch-min');
             const maxEl = scope.querySelector('#g-switch-max');
             const lo = Math.max(1, Math.min(120, parseFloat(minEl?.value) || 8));

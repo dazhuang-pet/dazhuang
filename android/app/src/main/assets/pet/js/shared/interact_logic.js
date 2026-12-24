@@ -277,3 +277,59 @@ export function interactAllowed(cfg, kind, flags = {}) {
   if (flags.panelOpen && kind === 'pet' && flags.hover) return false;
   return true;
 }
+
+/**
+ * 互动动作的返回计划（纯函数，与动作 id/类别/来源无关）：
+ * 任何当前动作——轮换池内、一次性、未勾选轮换、面板预览、坐姿侧卧、
+ * 用户自加图片导入的自定义动作——戳头切到互动动作后都必须能回原动作。
+ * 旧逻辑只在剩余停留 remain>0 时记录：短停留动作临近到期、或自动切换
+ * 被淡入淡出 busy 挡住使 dwellUntil 已过期时戳头，返回目标漏记，互动
+ * 动作到期后主循环随机抽/落默认，看起来像切回默认待机。自加动作停留
+ * 往往更短、且常不在轮换池，同样中招，所以这里无条件记录当前动作，
+ * remain 不可用（<=0/事件锁定量级/非有限）时给保底停留。
+ * 连续互动（当前正是上一个互动动作）保留最初返回目标；期间被外部
+ * （预览/自动切换/坐姿）切到别的动作再互动，则以那个动作为新返回目标，
+ * 不用过期目标把用户拽回旧动作。
+ * 返回 {act, remain, played} 或 null（当前就是互动动作本身，无需返回）。
+ */
+/**
+ * 互动槽位解析（纯函数）：已配且动作存在用已配；pet 未配可借 hover
+ * （悬停害羞与摸头同义，导入包常只配 hover）；其余未配返回 null 表示
+ * 不切动作、只给气泡/粒子反馈。绝不回退默认动作——导入包默认常是
+ * 第一个表情，摸头立刻切到第一个表情正是 kaiwen ew.zip 实机现象。
+ */
+export function resolveInteractSlot(bindings, hasAction, slot) {
+  const b = bindings && typeof bindings === 'object' ? bindings : {};
+  const has = typeof hasAction === 'function' ? hasAction : () => false;
+  if (b[slot] && has(b[slot])) return b[slot];
+  if (slot === 'pet' && b.hover && has(b.hover)) return b.hover;
+  return null;
+}
+
+/**
+ * 互动恢复到期决策（纯函数）：'restore' 回原动作 / 'wait' 延后重试 /
+ * 'drop' 丢弃。面板预览（waitOnly）挡住时延后不丢弃——旧逻辑先清
+ * returnTo 再判抑制，预览期触发的摸头恢复被吞、永不回原表情。
+ * 外部接管（拖拽/打字等把动作切走）丢弃，不拽回旧动作。
+ */
+export function interactReturnStep(back, currentAct, opts = {}) {
+  if (!back || !back.act) return 'drop';
+  if (opts.waitOnly) return 'wait';
+  if (currentAct !== back.played) return 'drop';
+  if (opts.blocked) return 'wait';
+  return 'restore';
+}
+
+export function planInteractReturn(existing, currentAct, slotAct, remain) {
+  if (!currentAct || !slotAct) return null;
+  if (existing && currentAct === existing.played) {
+    return { act: existing.act, remain: existing.remain, played: slotAct };
+  }
+  if (currentAct === slotAct) return null;
+  const r = Number(remain);
+  return {
+    act: currentAct,
+    remain: (Number.isFinite(r) && r > 0 && r < 3600) ? r : 4,
+    played: slotAct,
+  };
+}

@@ -83,8 +83,15 @@ export const enqueuePanelCmd = fn => {
   return panelCmdChain;
 };
 
+let rectLastSent = null;
 export function pushWindowRect(x, y, w, h) {
-  rectPending = { x: Math.round(x), y: Math.round(y), w, h };
+  const rx = Math.round(x), ry = Math.round(y);
+  // 与已发送/待发送矩形完全相同就不发 IPC（抛飞顶点慢速段、静止轮询常见）
+  const ref = rectPending || rectLastSent;
+  if (ref && ref.x === rx && ref.y === ry && ref.w === w && ref.h === h) {
+    return rectPromise;
+  }
+  rectPending = { x: rx, y: ry, w, h };
   if (rectInFlight) return rectPromise;
   rectPromise = (async () => {
     rectInFlight = true;
@@ -92,6 +99,7 @@ export function pushWindowRect(x, y, w, h) {
       while (rectPending) {
         const r = rectPending;
         rectPending = null;
+        rectLastSent = r;
         const res = await bridge.setWindowRect(r.x, r.y, r.w, r.h);
         // 原生按「最大重叠显示器」设置物理尺寸并返回该显示器的缩放：
         // 用它同步坐标比例与画布后备尺寸，WebView dpr 与窗口物理尺寸不一致时

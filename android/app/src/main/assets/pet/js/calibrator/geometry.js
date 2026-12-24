@@ -1,7 +1,7 @@
 // 角色助手：OBB 旋转框几何计算、命中测试与微动/眼眶覆盖层绘制
 import { EYE_FIXED, EYE_FIXED_BY_SKIN, MICRO_MOTION, MICRO_MOTION_BY_SKIN } from '../config.js';
 import { normDeg } from '../shared/math.js';
-import { MICRO_DEFORM_MODES, MICRO_MODE_LABELS, drawMicroFxRegion, isMicroOverlayFxMode, isMicroScratchMode, isMicroTriggeredFxMode } from '../shared/micro_fx.js';
+import { ALL_MICRO_MODES, MICRO_DEFORM_MODES, MICRO_MODE_LABELS, drawMicroFxRegion, isMicroOverlayFxMode, isMicroScratchMode, isMicroTriggeredFxMode } from '../shared/micro_fx.js';
 import { MAX_EYE_GROUPS, eyeBoxGroup, resolveBlinkGroupTiming } from '../eyes.js';
 import { CS, clamp, isBuiltinDazhuang, isFirstVariant, isLegacySharedEdit, legacySharedApplies, variantOverride , $ } from './state.js';
 import { markDirtyAndScheduleAutoSave, updateExportBox } from './history.js';
@@ -77,21 +77,24 @@ export function effectiveMicroMotionCfg(act, frameIdx = CS.curFrameIdx) {
 
 export function microRegionsOf(cfg) {
   if (!cfg || typeof cfg !== 'object') return [];
+  const clampAmp = v => Math.min(200, Math.max(0.5, Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 6));
+  const clampPeriod = v => Math.min(30, Math.max(0.3, Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 3));
+  const finiteBox = b => Array.isArray(b) && b.length >= 4 && b.slice(0, 4).every(v => Number.isFinite(Number(v)));
   if (Array.isArray(cfg.regions) && cfg.regions.length) {
-    return cfg.regions.filter(r => r && Array.isArray(r.box) && r.box.length >= 4).slice(0, 16)
+    return cfg.regions.filter(r => r && finiteBox(r.box)).slice(0, 16)
       .map(r => {
         const mode = r.mode || cfg.mode || 'sway';
         const out = { enabled: r.enabled !== false, mode,
-          amp: Number.isFinite(r.amp) ? r.amp : (Number.isFinite(cfg.amp) ? cfg.amp : 6),
-          period: Number.isFinite(r.period) ? r.period : (Number.isFinite(cfg.period) ? cfg.period : 3),
+          amp: clampAmp(Number.isFinite(r.amp) ? r.amp : cfg.amp),
+          period: clampPeriod(Number.isFinite(r.period) ? r.period : cfg.period),
           angle: Number.isFinite(Number(r.angle)) ? Number(r.angle) : 0, box: r.box.slice() };
         if (isMicroTriggeredFxMode(mode) && typeof r.alwaysOn === 'boolean') out.alwaysOn = r.alwaysOn;
         return out;
       });
   }
-  if (Array.isArray(cfg.box) && cfg.box.length >= 4) {
+  if (finiteBox(cfg.box)) {
     return [{ enabled: cfg.enabled !== false, mode: cfg.mode || 'sway',
-      amp: Number.isFinite(cfg.amp) ? cfg.amp : 6, period: Number.isFinite(cfg.period) ? cfg.period : 3,
+      amp: clampAmp(cfg.amp), period: clampPeriod(cfg.period),
       angle: Number.isFinite(Number(cfg.angle)) ? Number(cfg.angle) : 0, box: cfg.box.slice() }];
   }
   return [];
@@ -283,9 +286,9 @@ export function listVisibleBoxes(act, mf) {
   // 把当前选中或当前模式的选区放后面优先绘制与命中
   out.sort((a, b) => {
     const sa = CS.selectedBox && a.target.kind === CS.selectedBox.kind && a.target.index === CS.selectedBox.index ? 2
-      : ((CS.editMode === 'micro' && a.target.kind === 'micro') || (CS.editMode === 'eyes' && a.target.kind === 'eye') ? 1 : 0);
+      : (((CS.editMode === 'micro' || CS.editMode === 'fx') && a.target.kind === 'micro') || (CS.editMode === 'eyes' && a.target.kind === 'eye') ? 1 : 0);
     const sb = CS.selectedBox && b.target.kind === CS.selectedBox.kind && b.target.index === CS.selectedBox.index ? 2
-      : ((CS.editMode === 'micro' && b.target.kind === 'micro') || (CS.editMode === 'eyes' && b.target.kind === 'eye') ? 1 : 0);
+      : (((CS.editMode === 'micro' || CS.editMode === 'fx') && b.target.kind === 'micro') || (CS.editMode === 'eyes' && b.target.kind === 'eye') ? 1 : 0);
     return sa - sb;
   });
   return out;
@@ -470,11 +473,15 @@ export function syncMicroInputs() {
   $('chkMicroOn').checked = mm.enabled !== false && regs.length > 0 ? selReg.enabled !== false : !!mm.enabled;
   // 微动/特效分组呈现：选中选区属于哪组，下拉就只露哪组（微动前四项 / 其余特效）
   const _grp = MICRO_DEFORM_MODES.includes(selReg.mode || 'sway') ? 'micro' : 'fx';
-  if ((CS.editMode === 'micro' || CS.editMode === 'fx') && CS.selectedBox && CS.selectedBox.kind === 'micro') {
-    CS.editMode = _grp;
-    for (const [id, mode] of [['modeMicro','micro'],['modeFx','fx']]) {
-      const b = $(id);
-      if (b) { b.classList.toggle('active', _grp === mode); b.setAttribute('aria-selected', _grp === mode ? 'true' : 'false'); }
+  if (CS.selectedBox && CS.selectedBox.kind === 'micro') {
+    // 锚点/抓点/眼睛页签直接点选特效框时不抢页签，但下拉分组必须跟随选区，
+    // 否则特效选项被 hidden/disabled、下拉值被清空；微动<->特效之间点选则自动切页签
+    if (CS.editMode === 'micro' || CS.editMode === 'fx') {
+      CS.editMode = _grp;
+      for (const [id, mode] of [['modeMicro','micro'],['modeFx','fx']]) {
+        const b = $(id);
+        if (b) { b.classList.toggle('active', _grp === mode); b.setAttribute('aria-selected', _grp === mode ? 'true' : 'false'); }
+      }
     }
     const sel = $('microMode');
     if (sel) for (const opt of sel.options) {
@@ -543,8 +550,10 @@ export function applyMicroInputs(scope = 'all') {
     const rIdx = (CS.selectedBox && CS.selectedBox.kind === 'micro') ? clamp(CS.selectedBox.index || 0, 0, Math.max(0, slot.regions.length - 1)) : 0;
     const reg = slot.regions[rIdx] || (slot.regions[rIdx] = { box: slot.box || [0.3,0.55,0.7,0.98], angle: 0 });
     reg.enabled = $('chkMicroOn').checked;
-    reg.mode = $('microMode').value;
-    reg.amp = Math.max(0.5, Number($('microAmp').value) || 6);
+    // 未知 mode 选区在下拉里无对应选项、value 为空：改幅度/周期时保留原 mode，不清空
+    if (ALL_MICRO_MODES.includes($('microMode').value)) reg.mode = $('microMode').value;
+    else if (!reg.mode) reg.mode = 'sway';
+    reg.amp = clamp(Number($('microAmp').value) || 6, 0.5, 200);
     reg.period = Math.max(0.3, Math.min(30, Number($('microPeriod').value) || 3));
     if ($('chkMicroAlwaysOn')) {
       const isTrig = isMicroTriggeredFxMode(reg.mode);

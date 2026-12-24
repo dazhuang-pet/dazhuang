@@ -13,7 +13,7 @@ import { moveWindow } from './seat.js';
 import {
   INTERACT, createAngerState, angerPoke, angerRelieve,
   trackStats, classifyGesture, normalizeInteractConfig,
-  pickInteractLine, interactAllowed,
+  pickInteractLine, interactAllowed, planInteractReturn, interactReturnStep,
 } from '../shared/interact_logic.js';
 
 const anger = createAngerState();
@@ -29,6 +29,15 @@ let guideShownThisRun = false;
 
 export function interactGesture() { return gesture; }
 export function interactSuppressDrag() { return !!(gesture && gesture.suppressDrag); }
+/** 桌面光标轮询释放抑制：位移（CSS px）超过摸头上限即转拖拽。桌面拖拽靠
+ *  pollDragCursor 轮询真实光标，pointermove 在光标拖出窗口/捕获丢失时不再
+ *  派发，只靠 interactPointerMove 释放会卡死（按住切到按压/摸头动作后拖不动）。 */
+export function interactReleaseSuppressDragIfFar(distCss) {
+  if (!gesture || !gesture.suppressDrag) return true;
+  if (distCss <= INTERACT.petMaxDist) return false;
+  gesture.suppressDrag = false;
+  return true;
+}
 export function interactHeadPress() { return !!(gesture && gesture.head); }
 
 /** 当前生效互动配置（每次读 S.cfg，面板改完保存即时生效不用重启）。 */
@@ -87,14 +96,24 @@ function particles(kind, nx, ny, count) {
   engine.addParticles(kind, nx, ny, count);
 }
 
+// 互动动作结束后回到互动前动作（保留其剩余停留），而不是 dwell 到期后
+// pickNext 随机抽——戳头切到发呆、到期又抽回刚才动作、再戳再切发呆，
+// 看起来就是默认待机与刚才动作反复横跳。连续互动只记最初的返回动作。
+let returnTo = null; // {act, remain, played, until}
 function playSlot(slot, dwell) {
   const cfg = interactCfg();
   const override = cfg.actions[slot];
   const act = (override && engine.hasAction(override)) ? override : engine.resolveBinding(slot);
   if (act && engine.hasAction(act)) {
+    const t = now();
+    // 无条件按当前动作规划返回（见 planInteractReturn）：短停留/未入轮换/
+    // 自加自定义动作都回原动作，不因 remain<=0 漏记而落默认
+    returnTo = planInteractReturn(returnTo, engine.act, act, engine.dwellUntil - t);
     S.shyActive = false;
     S.shyUntil = 0;
-    engine.setAction(act, now(), { dwell });
+    engine.setAction(act, t, { dwell });
+    // 提前 0.1s 恢复：主循环自动切换在 updateInteract 之前跑，同帧到期会先随机抽一个
+    if (returnTo) returnTo.until = t + Math.max(0.2, dwell - 0.1);
   }
 }
 
@@ -115,17 +134,25 @@ function doPokeHead(nx, ny) {
   bumpStat('poke');
   const cfg = interactCfg();
   const t = now();
-  if (t < anger.cryUntil) {
-    // 哭状态中再戳：不叠加计数，只续哭一小段
+  if (t < anger.cryUntil && cfg.escalate) {
+    // 哭状态中再戳：不叠加计数，只续哭一小段；动作 dwell/returnTo 同步
+    // 延长，否则哭状态还在、哭动作先被恢复拽走，视觉与状态脱节
     anger.cryUntil = Math.min(anger.cryUntil + 0.8, t + INTERACT.cryHoldDur);
+    engine.dwellUntil = Math.max(engine.dwellUntil, anger.cryUntil);
+    if (returnTo) returnTo.until = Math.max(returnTo.until, anger.cryUntil - 0.1);
     say('cry', 1.6, nx, ny);
     particles('tear', nx, ny, 6);
     return;
   }
+  if (!cfg.escalate) {
+    // 升级关闭期间不计数：旧逻辑阈值 Infinity 但照常累积，
+    // 面板开启后首戳 count 已超 cryAt 直接哭
+    anger.count = 0; anger.cryUntil = 0; anger.lastPokeAt = -Infinity;
+  }
   const angerCfg = cfg.escalate
     ? { ...INTERACT, angerWarnAt: cfg.warnAt, angerCryAt: cfg.cryAt }
     : { ...INTERACT, angerWarnAt: Infinity, angerCryAt: Infinity };
-  const level = angerPoke(anger, t, angerCfg);
+  const level = cfg.escalate ? angerPoke(anger, t, angerCfg) : 0;
   if (level === 2) {
     bumpStat('cry');
     playSlot('cry', INTERACT.cryHoldDur);
@@ -171,9 +198,11 @@ function doPokeBody(nx, ny) {
 /** 按下时记录手势（physics.onPointerDown 在真正进入拖拽状态后调用）。 */
 export function interactPointerDown(e) {
   gesture = null;
-  const cfg = interactCfg();
-  if (!cfg.enabled || !e || !Number.isFinite(e.clientX)) return;
-  if (!allowed('poke') && !allowed('press') && !allowed('pet')) return;
+  hoverTrack = null; // 拖拽前悬停轨迹不与松手后轨迹拼接误判摸头
+  if (!e || !Number.isFinite(e.clientX)) return;
+  // 头部命中无条件记录：圆环菜单只许长按身体呼出，与互动总开关/分项开关、
+  // 打字听歌抑制、额外大壮无关；互动触发本身仍由各入口的 allowed() 门控，
+  // 关闭互动时只留 head 标记，不产生任何互动反馈。
   const hit = engine.headHitAtClient(e.clientX, e.clientY, now());
   gesture = {
     t0: now(),
@@ -195,6 +224,11 @@ export function interactPointerMove(e) {
   if (Math.hypot(pt[0] - last[0], pt[1] - last[1]) < 3) return;
   gesture.points.push(pt);
   if (gesture.points.length > 80) gesture.points.shift();
+  // 按压/摸头抑制后继续大幅拖动（超过摸头位移上限）即视为拖拽，释放抑制；
+  // 否则本次按下内 suppressDrag 永不释放，表现为能点击出气泡、拖不动挪位置
+  if (gesture.suppressDrag && trackStats(gesture.points).maxDist > INTERACT.petMaxDist) {
+    gesture.suppressDrag = false;
+  }
   if (!gesture.head || gesture.pressed) return;
   if (!allowed('pet')) return;
   const stats = trackStats(gesture.points);
@@ -220,6 +254,7 @@ export function interactPointerMove(e) {
       lastPetFxAt = t;
       particles('heart', gesture.nx, gesture.ny, 6);
       engine.dwellUntil = Math.max(engine.dwellUntil, t + 1.2);
+      if (returnTo) returnTo.until = Math.max(returnTo.until, t + 1.1);
     }
   }
 }
@@ -247,10 +282,39 @@ export function interactPointerUp(e) {
   return true;
 }
 
-export function interactCancel() { gesture = null; }
+export function interactCancel() { gesture = null; hoverTrack = null; }
+/** 换角色/皮肤重载时清互动状态：旧 returnTo 目标 id 在新角色可能同名，
+ *  到期会把刚加载的初始动作拽走 */
+export function interactResetForReload() {
+  gesture = null; hoverTrack = null; returnTo = null;
+  anger.count = 0; anger.cryUntil = 0; anger.lastPokeAt = -Infinity;
+}
 
 /** tick 中调用：按压头部到时触发（时长可调，只触发一次）。 */
 export function updateInteract(t = now()) {
+  // 按住摸头/按压进行中：恢复顺延到松手后，否则摸 2.5s/压 1.8s
+  // 动作先被拽回原动作，手还在头上
+  if (returnTo && gesture && (gesture.petting || gesture.pressed)) {
+    returnTo.until = Math.max(returnTo.until, t + 0.3);
+    engine.dwellUntil = Math.max(engine.dwellUntil, t + 0.4);
+  }
+  if (returnTo && t >= returnTo.until) {
+    const back = returnTo;
+    // 面板预览挡住时延后重试不丢弃（旧逻辑先清后判，预览期摸头恢复被吞）；
+    // 拖拽/提醒/打字等接管切走动作则丢弃，不拽回
+    const step = interactReturnStep(back, engine.act, {
+      waitOnly: !!S.hoverPreview || !!(S.previewUntil && t < S.previewUntil),
+      blocked: !!(S.dragging || S.phys || S.remind || S.typingActive || S.musicOn),
+    });
+    if (step === 'wait') {
+      returnTo.until = t + 0.3;
+    } else {
+      returnTo = null;
+      if (step === 'restore' && engine.hasAction(back.act)) {
+        engine.setAction(back.act, t, { dwell: Math.max(1.5, back.remain) });
+      }
+    }
+  }
   if (!gesture || !gesture.head || gesture.pressed || gesture.petting) return;
   if (!allowed('press')) return;
   if (S.dragGrab && S.dragGrab.moved) return;

@@ -250,7 +250,9 @@ class MicroMotionMixin {
     const hasRot = Math.abs(adjAngle) >= 0.25;
     const cx = x0 + w * 0.5, cy = y0 + h * 0.5;
     if (isMicroOverlayFxMode(effCfg.mode)) return;
-    const mode = ['sway', 'nod', 'rotate', 'breath', 'scratch'].includes(effCfg.mode) ? effCfg.mode : 'sway';
+    // 未知 mode 容错为不形变（与角色助手预览一致），不当作左右摆误动
+    if (!['sway', 'nod', 'rotate', 'breath', 'scratch'].includes(effCfg.mode)) return;
+    const mode = effCfg.mode;
     const rawAmp = Number(effCfg.amp) > 0 ? Number(effCfg.amp) : 6;
     const amp = Math.max(0.5 * (this.dpr || 1), rawAmp * this.effectScale());
     const period = Math.max(0.3, Number(effCfg.period) > 0 ? Number(effCfg.period) : 3);

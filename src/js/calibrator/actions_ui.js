@@ -7,7 +7,8 @@ import { thumbTransformCss } from '../shared/math.js';
 import { CS, assetKey, clamp, currentVariantLabel, editedAssets, effectiveFrameDur, effectiveFrameFile, effectiveFrameParams, effectiveGrabPoint, effectiveProjectile, ensureWritableFrameParams, escHtml, frameMatteMap, isMultiVariantSpec, pendingRawBlobs, registry, sanitizeId, sessionChars, setBlobMapUrl, setToast, syncSkinFramesDelete, syncSkinFramesSwap, variantOverride , $ } from './state.js';
 import { assetRootFor, getActionMedia, getRawActionMedia, loadMatteStateForCurrentFrame, normalizeUploadedStaticProxy, syncMatteStatusBadge } from './media.js';
 import { fitZoomToView, markDirtyAndScheduleAutoSave, syncCanvasInputs, updateExportBox, updateSaveUI } from './history.js';
-import { effectiveBlinkCfg, syncMicroInputs } from './geometry.js';
+import { effectiveBlinkCfg, effectiveMicroMotionCfg, microRegionsOf, syncMicroInputs } from './geometry.js';
+import { isMicroFxMode } from '../shared/micro_fx.js';
 import { drawEditor, drawPreviews, drawSeatPreview } from './renderer.js';
 import { openConfirmDialog } from './io.js';
 
@@ -354,6 +355,13 @@ export function applyMicroGroupUI(group) {
 }
 
 export async function setEditMode(m) {
+  // 显式切微动/特效页签时清掉异组选中选区，否则 syncMicroInputs 会按选中选区
+  // 把页签拽回另一组，用户点微动页签却停在特效（点选选区自动切页签走 syncMicroInputs，不受影响）
+  if ((m === 'micro' || m === 'fx') && CS.selectedBox && CS.selectedBox.kind === 'micro') {
+    const act0 = CS.curSpec && CS.curSpec.actionMap.get(CS.curActId);
+    const reg0 = act0 ? microRegionsOf(effectiveMicroMotionCfg(act0, CS.curFrameIdx))[CS.selectedBox.index || 0] : null;
+    if (reg0 && isMicroFxMode(reg0.mode) !== (m === 'fx')) CS.selectedBox = null;
+  }
   CS.editMode = m;
   $('modeAnchor').classList.toggle('active', m === 'anchor');
   $('modeGrab').classList.toggle('active', m === 'grab');

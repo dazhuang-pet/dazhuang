@@ -119,6 +119,7 @@ export function renderLook() {
           <button class="btn" id="btn-new-char">新建角色</button>
           <button class="btn ghost" id="btn-char-dir">打开目录</button>
           ${!PS.activeChar.builtin ? '<button class="btn" id="btn-rename-char">重命名角色</button><button class="btn danger" id="btn-del-char">删除当前角色</button>' : ''}
+          ${PS.activeChar.builtin && PS.activeChar.hasOverride ? '<button class="btn ghost" id="btn-reset-builtin">恢复原装默认</button>' : ''}
         </div>
         <div class="hint">支持标准角色包（含 character.json）或纯 PNG / GIF / WebP 图片文件夹自动识别导入，重名将自动避让。</div>` : (bridge.isAndroid() ? `
         <div class="btn-row" style="margin-top:10px">
@@ -196,7 +197,7 @@ export function renderLook() {
         el.addEventListener('click', () => {
           if (isCharDragging()) return;
           const id = el.dataset.char;
-          if (PS.cfg.pet.character === id) return;
+          // 点已选中的角色也重新下发切换：面板选中与运行时不一致时靠再点一次自愈
           // 先把当前角色未落盘的大小/配置防抖保存冲刷出去，避免切换角色时丢掉刚调好的大小
           if (PS.saveTimer) saveNow();
           PS.cfg.pet.character = id;
@@ -211,7 +212,7 @@ export function renderLook() {
         await PS.registry.refresh();
         PS.cfg.pet.character = entry.id;
         syncActiveChar();
-        saveNow();
+        await saveNow(); // 等桌宠应用并落盘再渲染选中态，防面板先切、运行时还停在旧皮肤
         await render();
         if (entry.notice) {
           toast(`已导入「${PS.activeChar.name}」· ${entry.notice}`, 4200);
@@ -438,7 +439,7 @@ export function renderLook() {
         el.addEventListener('click', () => {
           if (isSkinDragging()) return;
           const v = el.dataset.skin;
-          if (PS.charState.variant === v) return;
+          // 点已选中的皮肤也重新下发，同角色卡片的自愈路径
           PS.charState = setActiveCharState(PS.cfg, PS.activeChar, { variant: v });
           PS.cfg.pet.skin = v;
           saveNow();

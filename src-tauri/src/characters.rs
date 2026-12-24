@@ -1751,10 +1751,34 @@ pub fn upsert_action(
         } else {
             sanitize_rel_asset_input(&cs)?
         };
-        action["blink"] = serde_json::json!({
-            "mode": "frame",
-            "closedFile": rel
-        });
+        // 合并进现有 blink（保留 eyeFixed 等角色助手字段），不整对象替换；
+        // 闭眼帧写在 skinOverrides 槽位时同步该槽位的路径为拷入后的相对路径
+        let mut blink = action
+            .get("blink")
+            .and_then(|v| v.as_object())
+            .cloned()
+            .unwrap_or_default();
+        blink.insert("mode".to_string(), serde_json::json!("frame"));
+        blink.insert(
+            "closedFile".to_string(),
+            serde_json::Value::String(rel.clone()),
+        );
+        action["blink"] = serde_json::Value::Object(blink);
+        if let Some(ovs) = action
+            .get_mut("skinOverrides")
+            .and_then(|v| v.as_object_mut())
+        {
+            for ov in ovs.values_mut() {
+                if let Some(b) = ov.get_mut("blink").and_then(|v| v.as_object_mut()) {
+                    if b.get("closedFile").and_then(|v| v.as_str()) == Some(cs.as_str()) {
+                        b.insert(
+                            "closedFile".to_string(),
+                            serde_json::Value::String(rel.clone()),
+                        );
+                    }
+                }
+            }
+        }
     }
 
     if let Some(ps) = projectile_source.filter(|s| !s.trim().is_empty()) {
@@ -1769,12 +1793,27 @@ pub fn upsert_action(
             .and_then(|v| v.as_object())
             .cloned()
             .unwrap_or_default();
-        proj.insert("file".to_string(), serde_json::Value::String(rel));
+        proj.insert("file".to_string(), serde_json::Value::String(rel.clone()));
         proj.entry("launchFrame".to_string())
             .or_insert_with(|| serde_json::json!(0));
         proj.entry("origin".to_string())
             .or_insert_with(|| serde_json::json!([0.3, 0.3]));
         action["projectile"] = serde_json::Value::Object(proj);
+        if let Some(ovs) = action
+            .get_mut("skinOverrides")
+            .and_then(|v| v.as_object_mut())
+        {
+            for ov in ovs.values_mut() {
+                if let Some(pr) = ov.get_mut("projectile").and_then(|v| v.as_object_mut()) {
+                    if pr.get("file").and_then(|v| v.as_str()) == Some(ps.as_str()) {
+                        pr.insert(
+                            "file".to_string(),
+                            serde_json::Value::String(rel.clone()),
+                        );
+                    }
+                }
+            }
+        }
     }
 
     let arr = manifest
@@ -1790,6 +1829,25 @@ pub fn upsert_action(
         arr.push(action);
     }
 
+    // 默认待机绑定须与 defaultAction 同步（与角色助手口径一致）：
+    // normalize 优先读 defaultAction，只写 bindings.default 会不生效
+    if let Some(patch) = &bindings_patch {
+        match patch.get("default") {
+            Some(true) => {
+                manifest["defaultAction"] = serde_json::Value::String(act_id.clone());
+            }
+            Some(false) => {
+                if manifest.get("defaultAction").and_then(|v| v.as_str())
+                    == Some(act_id.as_str())
+                {
+                    if let Some(obj) = manifest.as_object_mut() {
+                        obj.remove("defaultAction");
+                    }
+                }
+            }
+            None => {}
+        }
+    }
     if let Some(patch) = bindings_patch {
         if !manifest.get("bindings").map(|v| v.is_object()).unwrap_or(false) {
             manifest["bindings"] = serde_json::json!({});

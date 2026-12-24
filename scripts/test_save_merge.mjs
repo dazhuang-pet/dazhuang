@@ -36,8 +36,8 @@ const baseline = snapshotPanelState(cfg, charState);
 cfg.pet.follow = 0;
 charState.action_dur = { idle: 0.12 };
 const patch = diffPanelPatch(baseline, cfg, charState, { reminders: true });
-assert.deepEqual(Object.keys(patch.pet).sort(), ['action_dur', 'follow'],
-  'patch 只含真正改动的字段（含此前丢失的 action_dur）');
+assert.deepEqual(Object.keys(patch.pet).sort(), ['action_dur', 'character', 'follow', 'skin'],
+  'patch 只含真正改动的字段 + 身份字段 character/skin 每次重发（含此前丢失的 action_dur）');
 assert.equal(patch.pet.follow, 0);
 assert.deepEqual(patch.pet.action_dur, { idle: 0.12 });
 
@@ -52,7 +52,7 @@ const petCfg = JSON.parse(JSON.stringify({
 }));
 for (const k of Object.keys(patch.pet)) petCfg.pet[k] = patch.pet[k];
 assert.equal(petCfg.pet.size, 55, '桌宠侧并发 size 不被旧快照覆盖');
-assert.equal(petCfg.pet.skin, 'std_black', '桌宠侧并发 skin 不被覆盖');
+assert.equal(petCfg.pet.skin, 'std_white', 'skin 为身份字段以面板选中为准重发，防三方不一致');
 assert.equal(petCfg.pet.follow, 0, '面板改动正常下发');
 
 // 提醒：面板新增 r3、删除 r2；桌宠侧 r1 已滚动、r2 已删
@@ -74,7 +74,8 @@ let base2 = mergeBaselineWithPatch(
   patch, cfg, charState);
 cfg.pet.pin = 1; // 保存期间新编辑
 const patch2 = diffPanelPatch(base2, cfg, charState, {});
-assert.deepEqual(Object.keys(patch2.pet), ['pin'], '已保存字段不再重复下发，新编辑仍在 diff');
+assert.deepEqual(Object.keys(patch2.pet).sort(), ['character', 'pin', 'skin'],
+  '已保存字段不再重复下发（身份字段除外），新编辑仍在 diff');
 
 // 无基线退回全量（兼容首次保存）
 const full = diffPanelPatch(null, cfg, charState, {});

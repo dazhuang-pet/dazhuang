@@ -22,7 +22,7 @@ export function renderRing() {
       return `
       <div class="section setting-group" id="ring-section">
         <div class="section-title">圆环快捷菜单</div>
-        <div class="row"><div class="grow"><div class="label">按住出现圆环菜单</div><div class="desc">按住角色约 0.35 秒出现圆环，拖到扇区松手即打开；拖到中心或「添加」回到本处</div></div>${switchHtml(!!PS.cfg.pet.ring_menu, 'ring_menu')}</div>
+        <div class="row"><div class="grow"><div class="label">按住出现圆环菜单</div><div class="desc">按住角色 3 秒左右出现圆环，拖到扇区松手即打开；拖到中心或「添加」回到本处</div></div>${switchHtml(!!PS.cfg.pet.ring_menu, 'ring_menu')}</div>
         ${rows}
         <div class="btn-row">
           <button class="btn" id="ring-add-file">＋ 文件</button>

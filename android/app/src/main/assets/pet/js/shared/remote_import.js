@@ -1,5 +1,5 @@
 // 远程角色包（character.json 或 .zip/.deskboy）校验、抓取与安装公共工具
-import { parseZipBlob, unwrapTopFolder } from './zip.js';
+import { parseZipBlob, unwrapTopFolder, MAX_ZIP_BYTES, MAX_ENTRY_BYTES } from './zip.js';
 
 const RESERVED_CHAR_IDS = new Set(['dazhuang', 'dazhuang_online', 'builtin', 'default', 'assets']);
 
@@ -142,15 +142,33 @@ async function fetchWithLimit(items, limit, worker) {
   return results;
 }
 
+const REMOTE_FETCH_TIMEOUT_MS = 60000;
+// 远程抓取必须有超时与大小上限：此前无 signal 时服务器挂起会让导入按钮
+// 永久禁用，arrayBuffer 无上限时超大响应在 parseZipBlob 的 256MB 检查
+// 之前就已整包进内存。content-length 可用时先拒，下载后再复核实际字节。
+async function fetchBytesLimited(doFetch, url, maxBytes, label) {
+  const signal = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout)
+    ? AbortSignal.timeout(REMOTE_FETCH_TIMEOUT_MS) : undefined;
+  const resp = await doFetch(url, signal ? { signal } : undefined);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const declared = Number(resp.headers && resp.headers.get
+    ? resp.headers.get('content-length') : NaN);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new Error(`${label}过大（上限 ${Math.round(maxBytes / (1024 * 1024))}MB）`);
+  }
+  const bytes = new Uint8Array(await resp.arrayBuffer());
+  if (bytes.length > maxBytes) {
+    throw new Error(`${label}过大（上限 ${Math.round(maxBytes / (1024 * 1024))}MB）`);
+  }
+  return { resp, bytes };
+}
+
 export async function fetchRemoteCharacterPackage(rawUrl, { onProgress, fetchImpl } = {}) {
   const cleanUrl = validateRemoteCharacterUrl(rawUrl);
   const doFetch = fetchImpl || fetch;
   if (typeof onProgress === 'function') onProgress('正在获取远程清单…');
-  const resp = await doFetch(cleanUrl);
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const { resp, bytes } = await fetchBytesLimited(doFetch, cleanUrl, MAX_ZIP_BYTES, '远程角色包');
   const contentType = resp.headers && resp.headers.get ? resp.headers.get('content-type') : '';
-  const ab = await resp.arrayBuffer();
-  const bytes = new Uint8Array(ab);
 
   if (isZipPayload(cleanUrl, contentType, bytes)) {
     if (typeof onProgress === 'function') onProgress('正在解析远程 ZIP…');
@@ -200,12 +218,12 @@ export async function fetchRemoteCharacterPackage(rawUrl, { onProgress, fetchImp
     await fetchWithLimit(assetPaths, 4, async rel => {
       const assetUrl = new URL(rel, baseUrl).href;
       try {
-        const aResp = await doFetch(assetUrl);
-        if (aResp.ok) {
-          const buf = new Uint8Array(await aResp.arrayBuffer());
+        try {
+          const { bytes: buf } = await fetchBytesLimited(doFetch, assetUrl, MAX_ENTRY_BYTES, '远程素材');
           if (buf.length) rawFileMap.set(rel, buf);
-        } else if (aResp.status !== 404) {
-          failedAssets.push(`${rel} (HTTP ${aResp.status})`);
+        } catch (err) {
+          // 404 是可选素材缺失（闭眼图等），不算失败；其余（超时/过大/HTTP）记录
+          if (!/^HTTP 404$/.test(String(err && err.message ? err.message : err))) throw err;
         }
       } catch (err) {
         failedAssets.push(`${rel} (${err && err.message ? err.message : err})`);

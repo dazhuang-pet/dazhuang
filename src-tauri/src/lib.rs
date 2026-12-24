@@ -1401,13 +1401,16 @@ async fn open_panel(app: AppHandle, state: State<'_, AppState>, page: String) ->
     apply_rect_on_window(&panel, Some(&state), px, py, pw_log, ph_log);
     // 设置页面不需要始终置顶，桌宠本体始终保持置顶（不被任务栏或普通窗口遮挡）
     let _ = panel.set_always_on_top(false);
+    let _ = panel.unminimize();
     let _ = panel.show();
     // 跨屏打开面板时 WM_DPICHANGED 可能在 show 前后改写大小/位置，再同步一次确保贴合
     apply_rect_on_window(&panel, Some(&state), px, py, pw_log, ph_log);
     #[cfg(windows)]
     if let Ok(hwnd) = panel.hwnd() {
         let h = hwnd.0 as isize;
-        let _ = panel.run_on_main_thread(move || platform::bring_window_to_front(h));
+        // 同步拉前：run_on_main_thread 异步排队会与紧随的 set_focus 竞态，
+        // 面板已打开在其它窗口后方时右键重开不置顶
+        platform::bring_window_to_front(h);
     }
     let _ = panel.set_focus();
     let open_payload = serde_json::json!({ "page": page });

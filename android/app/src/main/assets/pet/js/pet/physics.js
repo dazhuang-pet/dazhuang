@@ -7,7 +7,8 @@ import { layoutNow, moveWindow } from './seat.js';
 import { closeRing, updateRingCursor, syncDragSpinPad, finishRingDrag } from './ring.js';
 import { openReminderWithClip, endRemind } from './reactions.js';
 import { clearPhysicsState, isInUserLoop, pickUserLoopAction, wakeTick, persist } from './main.js';
-import { interactPointerDown, interactPointerMove, interactPointerUp, interactCancel, interactSuppressDrag } from './interact.js';
+import { instCollideEnabled, collideStep } from '../shared/inst_collide.js';
+import { interactPointerDown, interactPointerMove, interactPointerUp, interactCancel, interactSuppressDrag, interactReleaseSuppressDragIfFar } from './interact.js';
 
 // ---------- 吸附屏幕边缘偷看 ----------
 // 多屏拼接时，相邻两块屏幕之间的公共接缝不是真正的屏幕外边，贴边偷看应避开接缝，
@@ -242,11 +243,15 @@ export async function onSummon(p) {
 }
 
 // ---------- 多只大壮：物理碰撞 ----------
+// interact.21：位置分离求解（连通簇目标队形），约 0.3–0.5 秒完全分离；
+// 节流 0.08→0.04 秒仍在现有帧循环内，无新增常驻轮询。
 export async function updateCollide(t) {
   if (S.hidden || S.instBusy) return;
   if (IS_MAIN && (!S.cfg || (S.cfg.pet.instances || 0) <= 0)) return;
-  if (t - S.instAt < 0.08) return;
+  const dtRaw = t - S.instAt;
+  if (dtRaw < 0.04) return;
   S.instAt = t;
+  const dt = Math.min(0.08, Math.max(0.04, dtRaw));
   S.instBusy = true;
   try {
     const lay = layoutNow();
@@ -254,35 +259,44 @@ export async function updateCollide(t) {
     const w = lay.W * s;
     const h = lay.H * s;
     await bridge.instReport(S.x, S.y, w, h, S.collide.vx, S.collide.vy);
-    // 偷看/隐藏/面板打开时不做碰撞位移：偷看位置是靠屏幕边算出来的，
-    // 被推一下就半个头也不见了，面板后面被推更是莫名其妙
-    if (S.dragging || S.phys || S.slide || S.show || S.peek || S.hidden || S.panelOpen) return;
+    // 物理碰撞开关关闭：只上报位置（重新开启时同伴数据不过期），不推开、可重叠
+    if (!instCollideEnabled(S.cfg && S.cfg.pet)) { S.collide.vx = 0; return; }
+    // 本体拖拽/抛飞/偷看/演出中不被碰撞位移（同伴那边会及时让开）；
+    // 面板打开不挡分离：开关打开瞬间就要弹开，不等关面板
+    if (S.dragging || S.phys || S.slide || S.show || S.peek || S.hidden) return;
     const peers = await bridge.instPeers();
-    if (!peers.length) {
-      S.collide.vx *= 0.8;
-      return;
-    }
-    let vx = S.collide.vx;
-    for (const p of peers) {
-      // 用身体中段矩形做碰撞（忽略头顶留白与左右透明边）
-      const ay0 = S.y + headLine(lay, s), ay1 = S.y + footLine(lay, s);
-      const bxBase = S.x + (lay.padL || 0) * s;
-      const bwBase = (lay.baseW || lay.W) * s;
-      const ax0 = bxBase + bwBase * BODY_X0, ax1 = bxBase + bwBase * BODY_X1;
-      const hy = lay.H > 0 ? headLine(lay, 1) / lay.H : 0.35;
-      const fy = lay.H > 0 ? footLine(lay, 1) / lay.H : 1;
-      const bx0 = p.x + p.w * BODY_X0, bx1 = p.x + p.w * BODY_X1, by0 = p.y + p.h * hy, by1 = p.y + p.h * fy;
-      if (ax1 <= bx0 || bx1 <= ax0 || ay1 <= by0 || by1 <= ay0) continue;
-      const ox = Math.min(ax1 - bx0, bx1 - ax0);
-      const diff = (ax0 + ax1) - (bx0 + bx1);
-      const dir = Math.abs(diff) < 1 ? (mySlot() % 2 === 0 ? -1 : 1) : (diff < 0 ? -1 : 1);
-      vx += dir * Math.min(90, ox * 5) + (p.vx || 0) * 0.35;
-    }
-    S.collide.vx = clamp(vx, -1600, 1600);
-    if (Math.abs(S.collide.vx) > 2) {
-      const [cx, cy] = clampToVisibleMonitors(S.x + S.collide.vx * 0.08, S.y, lay);
+    if (!peers.length) { S.collide.vx = 0; return; }
+    // 用身体中段矩形做碰撞（忽略头顶留白与左右透明边）
+    const bxBase = S.x + (lay.padL || 0) * s;
+    const bwBase = (lay.baseW || lay.W) * s;
+    const bodyW = bwBase * (BODY_X1 - BODY_X0);
+    const hy = lay.H > 0 ? headLine(lay, 1) / lay.H : 0.35;
+    const fy = lay.H > 0 ? footLine(lay, 1) / lay.H : 1;
+    // 队形贴边内移的中心范围：按锚点所在显示器工作区，身体不越界；
+    // 同伴跨屏时不套单屏边界（各只按自己屏算会互相拽），只靠中央钳制
+    const mon = monitorAt(S.x + (lay.padL || 0) * s + bwBase * 0.5, S.y + seatAnchorY(lay, s));
+    const peerCx = p => p.x + p.w * (BODY_X0 + BODY_X1) / 2;
+    const sameMon = peers.every(p => {
+      const pcx = peerCx(p);
+      return pcx >= mon.work_x - bodyW && pcx <= mon.work_x + mon.work_w + bodyW;
+    });
+    const dx = collideStep({
+      cx: bxBase + bwBase * (BODY_X0 + BODY_X1) / 2,
+      ay0: S.y + headLine(lay, s), ay1: S.y + footLine(lay, s),
+      bodyW,
+      peers: peers.map(p => ({
+        cx: peerCx(p),
+        ay0: p.y + p.h * hy, ay1: p.y + p.h * fy,
+        slot: p.label === 'pet' ? 0 : Math.max(1, (parseInt(String(p.label || '').replace('pet', ''), 10) || 2) - 1),
+      })),
+      slot: mySlot(), dt,
+      minCx: sameMon ? mon.work_x + bodyW / 2 : -Infinity,
+      maxCx: sameMon ? mon.work_x + mon.work_w - bodyW / 2 : Infinity,
+    });
+    S.collide.vx = dx / dt;
+    if (Math.abs(dx) >= 0.5) {
+      const [cx, cy] = clampToVisibleMonitors(S.x + dx, S.y, lay);
       moveWindow(cx, cy);
-      S.collide.vx *= 0.84;
     }
   } finally {
     S.instBusy = false;
@@ -548,7 +562,6 @@ export function onPointerMove(e) {
 
 export function pollDragCursor() {
   if (!S.dragging || !S.dragGrab || S.dragPolling || !Number.isFinite(S.dragGrab.startCurX)) return;
-  if (interactSuppressDrag() && !S.dragGrab.moved) return;
   const seq = S.dragSeq;
   S.dragPolling = true;
   bridge.cursorPos().then(cur => {
@@ -561,6 +574,11 @@ export function pollDragCursor() {
     const s = mon.scale || S.coordScale || 1;
     S.coordScale = s;
     const dist = Math.hypot(cur[0] - S.dragGrab.startCurX, cur[1] - S.dragGrab.startCurY);
+    // 按压/摸头抑制中：小幅移动不拖走（摸头手感不变），大幅拖动按真实光标
+    // 距离释放抑制转拖拽；不依赖 pointermove 是否还派发。lastPtrAt 已在上方
+    // 更新，按住抑制期间不会被 8 秒无指针活动兜底 abortDrag 收尾。
+    if (!S.dragGrab.moved && interactSuppressDrag()
+      && !interactReleaseSuppressDragIfFar(dist / Math.max(1, s))) return;
     if (!S.dragGrab.moved) {
       if (dist < 6 * s) {
         S.dragSamples = [{ t, x: cur[0], y: cur[1] }];
@@ -596,6 +614,19 @@ export function pollDragCursor() {
   }).catch(() => { S.dragPolling = false; });
 }
 
+// pointercancel/touchcancel 是系统取消不是松手：圆环不触发扇区、
+ // 拖拽不抛飞，走 abort 收尾（旧路由 onPointerUp 会误触发）
+export function onPointerCancel() {
+  if (S.ring || S.ringOpening) {
+    interactCancel();
+    cancelHold();
+    closeRing();
+    S.ringOpening = false;
+    if (S.dragging) { S.dragging = false; S.dragGrab = null; engine.dragging = false; bridge.setDragging(false); }
+    return;
+  }
+  abortDrag();
+}
 export function onPointerUp(e) {
   if (e && S.dragging && S.dragPointerId !== null && e.pointerId !== undefined
     && e.pointerId !== S.dragPointerId) return;
@@ -683,6 +714,7 @@ export function onPointerUp(e) {
     }
     if (!wasMoved) interactPointerUp(e);
     else interactCancel();
+    if (!wasMoved && engine.noteClickSweat) engine.noteClickSweat(now());
     if (!wasMoved) noteTap();
     S.followPausedUntil = now() + 0.35;
     S.cfg.pet.x = S.x;
@@ -698,6 +730,7 @@ export function onPointerUp(e) {
 // 双击取消提醒：桌宠窗口在点击后会重新吸附/换动作，浏览器 dblclick 经常被吞掉，
 // 这里自己按两次点击的间隔判定双击，保证「双击人物」一定能取消举牌提醒和扔袜子
 export function noteTap() {
+  if (!S.remind) { S.lastTapAt = 0; return; } // 无提醒的戳不计入双击取消计数
   const t = now();
   if (t - S.lastTapAt <= 0.5) {
     S.lastTapAt = 0;
@@ -795,8 +828,14 @@ export async function relayoutViewport() {
   clearPhysicsState();
   S.slide = null;
   S.seat = null;
+  // 旋转/视口变化手势收尾与 abortDrag 同等：不清 gesture/hold 时
+  // 手已离开 tick 仍会到 3s 自发开面板、补触发按压
+  interactCancel();
+  cancelHold();
+  S.dragGrab = null;
   S.dragging = false;
   engine.dragging = false;
+  bridge.setDragging(false);
   engine.resetDragPendulum();
   const stuckActs = new Set([
     engine.resolveBinding('drag'),
@@ -897,9 +936,11 @@ export function updatePhysics(t) {
   const pw = lay.W * s;
   const ph = lay.H * s;
 
-  p.vy += GRAVITY * s * dt;
+  // 精确弹道积分：半隐式欧拉的轨迹随帧率漂移（30Hz 与 120Hz 在 0.5s 处差约 16px），
+  // 掉帧时单步位移忽大忽小即卡帧感来源之一；解析式与帧率无关、位移平滑单调
   p.x += p.vx * dt;
-  p.y += p.vy * dt;
+  p.y += p.vy * dt + 0.5 * GRAVITY * s * dt * dt;
+  p.vy += GRAVITY * s * dt;
 
   const vOverlap = m => Math.min(p.y + ph, m.work_y + m.work_h) - Math.max(p.y, m.work_y) > 8;
   const hOverlap = m => Math.min(p.x + pw, m.work_x + m.work_w) - Math.max(p.x, m.work_x) > 8;
@@ -1008,6 +1049,7 @@ export function finishThrow() {
   S.phys = null;
   engine.phys = false;
   engine.squashK = 1;
+  S.maskForce = true; // 抛飞期间跳过掩膜回读（见 main.js），落定后立即补一次
   const prev = pickUserLoopAction(S.dragPrev);
   engine.setAction(prev, now(), { dwell: 2.5 });
   S.cfg.pet.x = S.x;

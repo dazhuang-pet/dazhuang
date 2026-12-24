@@ -4,7 +4,7 @@ import { loadConfig } from '../config.js';
 import {
   PS, PAGES, registerPageRenderers, registerHelpOpener, reload, render, switchPage,
   syncActiveChar, syncAutostartFromSystem, saveNow, captureSaveBaseline,
-  setUpdateStatus, setUpdateBusy, handleDownloadDone, cancelHotkeyCapture,
+  setUpdateStatus, setUpdateBusy, handleDownloadDone, cancelHotkeyCapture, applyExternalSize,
 } from './store.js';
 import { renderActions, renderCalibrator } from './page_actions.js';
 import { renderLook } from './page_look.js';
@@ -76,6 +76,7 @@ export async function initPanel(container, opts = {}) {
     }
     if (PS.embedded) PS.rootEl.hidden = true;
   });
+  bridge.on('pet-size', p => { if (p) applyExternalSize(p.size, p.scale); });
   bridge.on('characters-changed', async () => {
     await reload(); // reload 内等 saveChain 落盘
     await render();
@@ -132,7 +133,10 @@ export async function initPanel(container, opts = {}) {
 
 
 if (document.body.classList.contains('panel-page')) {
-  initPanel(document.getElementById('panel-root'), { embedded: false });
+  initPanel(document.getElementById('panel-root'), { embedded: false }).catch(e => {
+    const root = document.getElementById('panel-root');
+    if (root) root.textContent = '设置面板加载失败：' + (e && e.message ? e.message : e);
+  });
 }
 
 /**

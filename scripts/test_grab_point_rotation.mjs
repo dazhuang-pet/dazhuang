@@ -124,7 +124,7 @@ assert.ok(near(layM.grabX, (wantM[0] / eng.CW) * eng.Wc)
 
 // ---- 3. 源码守卫：引擎不得再用未旋转公式算抓点 ----
 const engineSrc = read('src/js/engine/engine.js');
-assert.ok(engineSrc.includes('projectFramePoint(tr, grab.x, grab.y)'),
+assert.ok(engineSrc.includes('projectFramePoint(tr, grabXY[0], grabXY[1])'),
   '_clampedDragMetrics 应走 projectFramePoint 投影抓点');
 assert.ok(!/tr\.dx \+ grab\.x \* tr\.s/.test(engineSrc),
   '引擎不应残留未旋转抓点公式 dx + grab.x·s');

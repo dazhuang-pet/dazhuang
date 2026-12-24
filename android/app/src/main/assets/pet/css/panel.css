@@ -396,6 +396,9 @@ body.panel-page {
 }
 
 .input.left { text-align: left; text-align-last: left; }
+/* 行内数值框（桌宠大小/互动阈值）：与动作间隔等 .input 同边框圆角内边距字号，
+   只收窄宽度右对齐，不再各写 inline style 漂移成原生框 */
+.input.num-inline { width: 72px; flex: none; text-align: right; text-align-last: right; }
 .proxy-select { width: 170px; max-width: 100%; }
 .proxy-input { width: 230px; max-width: 100%; text-align: left; text-align-last: left; }
 textarea.input {

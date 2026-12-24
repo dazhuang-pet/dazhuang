@@ -83,10 +83,16 @@ export function buildExportManifest(variantIds = null) {
   // 投掷（remindThrow）可参与自动轮换并走完整流程，不列入排除
   const interactionBound = new Set(['drag', 'throwFly', 'throwLand']
     .map(slot => CS.curSpec.bindings && CS.curSpec.bindings[slot]).filter(Boolean));
-  raw.defaultLoop = CS.curSpec.actions
-    .filter(a => a.category !== 'trigger' && !interactionBound.has(a.id)).map(a => a.id);
+  // 清单自带 defaultLoop（用户自定义子集/顺序）保留，只过滤已不存在的动作；
+  // 旧逻辑无条件重算为全部非 trigger，首次保存即丢失自定义
+  const actIds = new Set(CS.curSpec.actions.map(a => a.id));
+  const rawLoop = Array.isArray(raw.defaultLoop)
+    ? raw.defaultLoop.filter(k => actIds.has(k)) : [];
+  raw.defaultLoop = rawLoop.length ? rawLoop
+    : CS.curSpec.actions
+      .filter(a => a.category !== 'trigger' && !interactionBound.has(a.id)).map(a => a.id);
   if (Number(CS.curSpec.orderUpdatedAt) > 0) raw.orderUpdatedAt = Math.round(Number(CS.curSpec.orderUpdatedAt));
-  raw.canvas = { ...CS.curSpec.canvas };
+  raw.canvas = { ...(raw.canvas && typeof raw.canvas === 'object' ? raw.canvas : {}), ...CS.curSpec.canvas };
   // 旧角色首次在角色助手保存时盖章冻结参考高度（加载期基线），此后调默认待机
   // 显示尺寸 s 桌宠同步变化，不再被实测标尺抵消
   if (!(Number(raw.canvas.effectiveH) > 0)
@@ -101,8 +107,10 @@ export function buildExportManifest(variantIds = null) {
   const exportVariants = Array.isArray(variantIds) && variantIds.length
     ? CS.curSpec.variants.filter(v => variantIds.includes(v.id))
     : CS.curSpec.variants;
+  const rawVarById = new Map((Array.isArray(raw.variants) ? raw.variants : [])
+    .filter(v => v && v.id).map(v => [v.id, v]));
   raw.variants = exportVariants.map(v => {
-    const vo = { id: v.id, name: v.name, dir: v.dir };
+    const vo = { ...(rawVarById.get(v.id) || {}), id: v.id, name: v.name, dir: v.dir };
     if (v.avatar) vo.avatar = v.avatar;
     if (v.fixedSocks) vo.fixedSocks = true;
     return vo;
@@ -114,16 +122,22 @@ export function buildExportManifest(variantIds = null) {
   } else {
     delete raw.interactLines;
   }
+  const rawActById = new Map((Array.isArray(raw.actions) ? raw.actions : [])
+    .filter(a => a && a.id).map(a => [a.id, a]));
   raw.actions = CS.curSpec.actions.map(a => {
+    const rawAct = rawActById.get(a.id) || {};
     const obj = {
+      ...rawAct,
       id: a.id,
       label: a.label,
       category: a.category,
       playback: a.playback,
       frameDur: a.frameDur,
       dwell: a.dwell,
-      frames: a.frames.map(f => {
-        const fo = { file: f.file };
+      frames: a.frames.map((f, fi) => {
+        const rawFrame = (Array.isArray(rawAct.frames) && rawAct.frames[fi]
+          && rawAct.frames[fi].file === f.file) ? rawAct.frames[fi] : {};
+        const fo = { ...rawFrame, file: f.file };
         if (Number.isFinite(f.ax)) fo.ax = Math.round(f.ax);
         if (Number.isFinite(f.ay)) fo.ay = Math.round(f.ay);
         if (Number.isFinite(f.s)) fo.s = Math.round(f.s * 10000) / 10000;
@@ -143,7 +157,9 @@ export function buildExportManifest(variantIds = null) {
       blink: a.blink,
       effects: a.effects
     };
-    if (a.userEdited) obj.userEdited = true;
+    if (a.userEdited) obj.userEdited = true; else delete obj.userEdited;
+    if (a.legacyVariantId) obj.legacyVariantId = a.legacyVariantId;
+    else delete obj.legacyVariantId;
     const mergedOverrides = {};
     if (a.skinOverrides && typeof a.skinOverrides === 'object') {
       for (const [vid, ov] of Object.entries(a.skinOverrides)) {
@@ -191,8 +207,11 @@ export function buildExportManifest(variantIds = null) {
       }
     }
     if (Object.keys(mergedOverrides).length) obj.skinOverrides = mergedOverrides;
+    else delete obj.skinOverrides;
     if (a.grabPoint) obj.grabPoint = { x: Math.round(a.grabPoint.x), y: Math.round(a.grabPoint.y) };
+    else delete obj.grabPoint;
     if (a.projectile) obj.projectile = a.projectile;
+    else delete obj.projectile;
     return obj;
   });
   return raw;
