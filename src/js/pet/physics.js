@@ -7,6 +7,7 @@ import { layoutNow, moveWindow } from './seat.js';
 import { closeRing, updateRingCursor, syncDragSpinPad, finishRingDrag } from './ring.js';
 import { openReminderWithClip, endRemind } from './reactions.js';
 import { clearPhysicsState, isInUserLoop, pickUserLoopAction, wakeTick, persist } from './main.js';
+import { interactPointerDown, interactPointerMove, interactPointerUp, interactCancel, interactSuppressDrag } from './interact.js';
 
 // ---------- 吸附屏幕边缘偷看 ----------
 // 多屏拼接时，相邻两块屏幕之间的公共接缝不是真正的屏幕外边，贴边偷看应避开接缝，
@@ -51,7 +52,7 @@ export function nearestEdge() {
 }
 
 export function enterPeek(side) {
-  if (!S.ready || S.dragging || S.show) return;
+  if (!S.ready || S.dragging || S.show || side === 'bottom') return;
   const lay = layoutNow();
   const s = S.coordScale || 1;
   const padL = lay.padL || 0;
@@ -114,6 +115,10 @@ export function exitPeek(restore) {
 export function maybeSnapEdge(force) {
   if (!S.cfg || !S.cfg.pet.snap_edge || S.show) return;
   const e = nearestEdge();
+  // 底边不偷看（interact.7）：底边偷看把眼睛贴到工作区底边、身体大半
+  // 沉到任务栏下方，与「边界」预期冲突，拖到任务栏松手/启动时都会触发，
+  // 是上一轮钳制后仍能拉下去的主因。任务栏上只坐不藏。
+  if (e.side === 'bottom') { if (S.peek) exitPeek(true); return; }
   const s = S.coordScale || 1;
   // 阈值随人物缩放走：大尺寸保底够得到，小尺寸下限降至 84px 避免远距离误吸屏幕边
   const lay = layoutNow();
@@ -313,7 +318,8 @@ export function snapDrag(nx, ny, lay, s) {
   const rectOverlapsMon = !r || (
     r.x + r.w > mon.x && r.x < mon.x + mon.w && r.y + r.h > mon.y && r.y < mon.y + mon.h
   );
-  if (fresh && rectOverlapsMon && !r.is_taskbar && Math.abs(anchorY - r.y) <= SNAP_PX * ms &&
+  if (fresh && rectOverlapsMon && !r.is_taskbar && r.y <= workBottom + 2
+    && Math.abs(anchorY - r.y) <= SNAP_PX * ms &&
       nx + (padL + baseW) * ms > r.x && nx + padL * ms < r.x + r.w &&
       r.y - anchorOff + headLine(lay, ms) >= mon.work_y - 8 * ms) {
     S.snap = { kind: 'window', rect: r };
@@ -346,6 +352,7 @@ export function pollSnapRect(nx, ny, lay, s) {
 // 真正开始拖拽位移时才切入抓起动画与单摆物理：避免单击或长按呼出圆环时误闪出抓起姿态
 export function activateDragMotion(t = now(), cursor = null) {
   if (!S.dragging || !S.dragGrab || S.dragGrab.moved || S.ring || S.ringOpening) return false;
+  if (interactSuppressDrag()) return false; // 摸头/按压手势不拎起
   S.dragGrab.moved = true;
   cancelHold();
   S.snapHold = null; // 真正拖动后才解除手动吸附保持，松手按新落点决定
@@ -407,6 +414,7 @@ export function onPointerDown(e) {
   clearDragRaf(false);
   S.lastPtrAt = now();
   S.dragPrev = isInUserLoop(engine.act) ? engine.act : pickUserLoopAction(S.dragPrev);
+  if (!fromPeek) interactPointerDown(e);
   bridge.setDragging(true);
   wakeTick();
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
@@ -479,6 +487,7 @@ export function clearDragRaf(flush = false) {
 export function onPointerMove(e) {
   if (S.dragging && S.dragPointerId !== null && e.pointerId !== undefined
     && e.pointerId !== S.dragPointerId) return;
+  if (S.dragging) interactPointerMove(e);
   // 移动端优先用原生 rawTouch，但只在帧间隔内合并窗口更新，避免每条 touchmove 阻塞动画
   const rt = (!bridge.isDesktop() && S.dragGrab && S.dragGrab.useRawTouch) ? bridge.getRawTouch() : null;
   if (rt && rt.down === false && S.dragging) {
@@ -494,6 +503,7 @@ export function onPointerMove(e) {
   // 桌面端统一由 pollDragCursor 在获得真实 cursorPos 后激活拖拽，避免双重起手与窗口瞬移
   if (bridge.isDesktop()) {
     if (S.dragging && S.dragGrab && !S.dragGrab.moved && !S.holdStartAt
+      && !interactSuppressDrag()
       && Number.isFinite(S.dragGrab.startCurX)
       && Number.isFinite(S.dragGrab.startScreenX) && Number.isFinite(e.screenX)
       && Math.hypot(e.screenX - S.dragGrab.startScreenX, e.screenY - S.dragGrab.startScreenY) >= 5) {
@@ -503,6 +513,7 @@ export function onPointerMove(e) {
   }
   if (!S.dragging || !S.dragGrab) return;
   e.preventDefault();
+  if (interactSuppressDrag()) return; // 移动端摸头/按压：不移窗
   const t = now();
   S.lastPtrAt = t;
   if (Number.isFinite(e.clientX)) S.lastTouchX = e.clientX;
@@ -537,6 +548,7 @@ export function onPointerMove(e) {
 
 export function pollDragCursor() {
   if (!S.dragging || !S.dragGrab || S.dragPolling || !Number.isFinite(S.dragGrab.startCurX)) return;
+  if (interactSuppressDrag() && !S.dragGrab.moved) return;
   const seq = S.dragSeq;
   S.dragPolling = true;
   bridge.cursorPos().then(cur => {
@@ -574,8 +586,10 @@ export function pollDragCursor() {
     // 磁吸命中时落点本身就是合法座位，不再过夹取
     const rawX = cur[0] - ox, rawY = cur[1] - oy;
     pollSnapRect(rawX, rawY, layNow, s);
-    let [nx, ny, snappedDrag] = snapDrag(rawX, rawY, layNow, s);
-    if (!snappedDrag) [nx, ny] = clampToVisibleMonitors(rawX, rawY, layNow);
+    let [nx, ny] = snapDrag(rawX, rawY, layNow, s);
+    // 磁吸命中也不跳过钳制（interact.7）：窗口磁吸的 r.y 可贴到工作区
+    // 底边+2，旧顺序下锚点能越过任务栏上沿；钳制对合法座位是恒等变换。
+    [nx, ny] = clampToVisibleMonitors(nx, ny, layNow);
     moveWindow(nx, ny);
     S.dragSamples.push({ t, x: cur[0], y: cur[1] });
     S.dragSamples = S.dragSamples.filter(sp => t - sp.t < 0.25);
@@ -588,6 +602,7 @@ export function onPointerUp(e) {
   if (S.ring) {
     // 圆环菜单打开时松手 = 先对齐最新物理光标坐标再触发扇区，窗口回到按下前的位置
     if (S.ringResolving) return;
+    interactCancel();
     cancelHold();
     const grab = S.dragGrab;
     if (bridge.isDesktop()) {
@@ -654,12 +669,20 @@ export function onPointerUp(e) {
   syncDragSpinPad(false);
   S.maskForce = true;
   bridge.setDragging(false);
+  // 松手收起旋转留白后布局变了，按新布局再钳一次：
+  // 拖拽中按展开布局钳住的位置，收 pad 后锚点可能已越过工作区底边
+  if (!willThrow && wasMoved && !snapped) {
+    const [cx, cy] = clampToVisibleMonitors(S.x, S.y, layoutNow());
+    if (cx !== S.x || cy !== S.y) moveWindow(cx, cy);
+  }
   if (willThrow) {
     startThrow(vx, vy);
   } else {
     if (!wasMoved && grab && Number.isFinite(grab.startX) && Number.isFinite(grab.startY)) {
       moveWindow(grab.startX, grab.startY);
     }
+    if (!wasMoved) interactPointerUp(e);
+    else interactCancel();
     if (!wasMoved) noteTap();
     S.followPausedUntil = now() + 0.35;
     S.cfg.pet.x = S.x;
@@ -691,6 +714,7 @@ export function abortDrag() {
     // 不结束圆环，等左键真正松开时由轮询触发当前高亮扇区
     return;
   }
+  interactCancel();
   cancelHold();
   if (!S.dragging) return;
   const grab = S.dragGrab;
@@ -726,6 +750,9 @@ export function abortDrag() {
   }
   if (!wasMoved && grab && Number.isFinite(grab.startX) && Number.isFinite(grab.startY)) {
     moveWindow(grab.startX, grab.startY);
+  } else if (wasMoved && !abortedSnap) {
+    const [cx, cy] = clampToVisibleMonitors(S.x, S.y, layoutNow());
+    if (cx !== S.x || cy !== S.y) moveWindow(cx, cy);
   }
   S.followPausedUntil = now() + 0.35;
   S.cfg.pet.x = S.x;

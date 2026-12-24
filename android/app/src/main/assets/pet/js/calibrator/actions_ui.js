@@ -333,6 +333,26 @@ export async function selectAction(actId, fitView = false) {
   drawPreviews();
 }
 
+
+// 微动/特效分组：微动只留前四项（左右摆/上下点头/旋转/呼吸），其余（含冒爱心/点击出汗）归特效
+export const MICRO_TAB_MODES = ['sway', 'nod', 'rotate', 'breath'];
+export function applyMicroGroupUI(group) {
+  const sel = $('microMode');
+  if (sel) {
+    for (const opt of sel.options) {
+      const inGroup = group === 'fx' ? !MICRO_TAB_MODES.includes(opt.value) : MICRO_TAB_MODES.includes(opt.value);
+      opt.hidden = !inGroup;
+      opt.disabled = !inGroup;
+    }
+    if (group === 'fx' && MICRO_TAB_MODES.includes(sel.value)) sel.value = 'scratch';
+    if (group !== 'fx' && !MICRO_TAB_MODES.includes(sel.value)) sel.value = 'sway';
+  }
+  const lbl = $('microOnLabel');
+  if (lbl) lbl.textContent = group === 'fx' ? '特效' : '微动';
+  const clr = $('btnClearMicro');
+  if (clr) clr.textContent = group === 'fx' ? '清除特效' : '清除微动';
+}
+
 export async function setEditMode(m) {
   CS.editMode = m;
   $('modeAnchor').classList.toggle('active', m === 'anchor');
@@ -343,6 +363,13 @@ export async function setEditMode(m) {
   $('modeRestore').classList.toggle('active', m === 'restore');
   const microBtn = $('modeMicro');
   if (microBtn) microBtn.classList.toggle('active', m === 'micro');
+  const fxBtn = $('modeFx');
+  if (fxBtn) fxBtn.classList.toggle('active', m === 'fx');
+  for (const [id, mode] of [['modeAnchor','anchor'],['modeGrab','grab'],['modeEyes','eyes'],['modeMicro','micro'],['modeFx','fx']]) {
+    const b = $(id);
+    if (b) b.setAttribute('aria-selected', m === mode ? 'true' : 'false');
+  }
+  if (m === 'micro' || m === 'fx') applyMicroGroupUI(m);
   const eyesBtn = $('modeEyes');
   if (eyesBtn) eyesBtn.classList.toggle('active', m === 'eyes');
   $('brushSizeWrap').style.display = (m === 'erase' || m === 'restore') ? 'flex' : 'none';

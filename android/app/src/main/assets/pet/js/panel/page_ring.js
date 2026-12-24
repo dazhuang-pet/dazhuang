@@ -1,6 +1,6 @@
 // 设置面板：圆环快捷菜单配置
 import { bridge } from '../bridge.js';
-import { PS, esc, askText, toast, scheduleSave, saveNow, render, bindSwitches , switchHtml } from './store.js';
+import { PS, esc, askText, toast, scheduleSave, saveNow, render, bindSwitches, switchHtml, openModalDialog } from './store.js';
 
 // ---------------- 圆环快捷菜单 ----------------
 export function renderRing() {
@@ -14,8 +14,10 @@ export function renderRing() {
             <div class="label">${esc(it.name || it.path)}</div>
             <div class="desc">${esc(KIND_LABEL[it.kind] || '文件')} · ${esc(it.path)}</div>
           </div>
-          <button class="icon-btn" data-rename="${i}" title="自定义名称">✎</button>
-          <button class="icon-btn" data-del="${i}" title="删除">✕</button>
+          <button class="icon-btn" data-up="${i}" title="上移" aria-label="上移 ${esc(it.name || it.path)}" ${i === 0 ? 'disabled' : ''}>↑</button>
+          <button class="icon-btn" data-down="${i}" title="下移" aria-label="下移 ${esc(it.name || it.path)}" ${i === list.length - 1 ? 'disabled' : ''}>↓</button>
+          <button class="icon-btn" data-rename="${i}" title="自定义名称" aria-label="自定义名称">✎</button>
+          <button class="icon-btn" data-del="${i}" title="删除" aria-label="删除圆环项">✕</button>
         </div>`).join('') : '<div class="hint">还没有快捷方式。点下面的按钮添加，按住桌宠后在圆环里选中即可打开。</div>';
       return `
       <div class="section setting-group" id="ring-section">
@@ -26,8 +28,9 @@ export function renderRing() {
           <button class="btn" id="ring-add-file">＋ 文件</button>
           <button class="btn" id="ring-add-dir">＋ 文件夹</button>
           <button class="btn" id="ring-add-url">＋ 网址</button>
+          <button class="btn ghost" id="ring-reset">恢复默认</button>
         </div>
-        <div class="hint">最多 7 个快捷方式，另有一个「添加」扇区。</div>
+        <div class="hint">最多 7 个快捷方式，另有一个「添加」扇区；↑↓ 调整扇区顺序。圆环配置仅电脑端显示（手机长按已用于打开设置，不显示圆环页）。</div>
       </div>`;
     },
     bind(scope) {
@@ -109,6 +112,39 @@ export function renderRing() {
             : item.path.replace(/^.*[\\/]/, '')) || item.path;
           await saveNow({ ring: true });
           render();
+        });
+      });
+      const move = async (i, dir) => {
+        const list = PS.cfg.ring || [];
+        const j = i + dir;
+        if (j < 0 || j >= list.length) return;
+        [list[i], list[j]] = [list[j], list[i]];
+        await saveNow({ ring: true });
+        render();
+      };
+      scope.querySelectorAll('[data-up]').forEach(btn => {
+        btn.addEventListener('click', () => move(Number(btn.dataset.up), -1));
+      });
+      scope.querySelectorAll('[data-down]').forEach(btn => {
+        btn.addEventListener('click', () => move(Number(btn.dataset.down), 1));
+      });
+      const resetBtn = scope.querySelector('#ring-reset');
+      if (resetBtn) resetBtn.addEventListener('click', () => {
+        openModalDialog({
+          title: '恢复圆环默认',
+          bodyHtml: '<p style="margin:0;font-size:13px">确定恢复默认吗？将清空全部圆环快捷方式并关闭「按住出现圆环菜单」。</p>',
+          footHtml: '<button type="button" class="btn ghost" id="rr-cancel" autofocus>取消</button><button type="button" class="btn danger" id="rr-ok">确认恢复</button>',
+          onMount(dlg) {
+            dlg.querySelector('#rr-cancel').addEventListener('click', () => dlg.close('cancel'));
+            dlg.querySelector('#rr-ok').addEventListener('click', async () => {
+              PS.cfg.ring = [];
+              PS.cfg.pet.ring_menu = 0;
+              dlg.close('ok');
+              await saveNow({ ring: true });
+              render();
+              toast('已恢复圆环默认');
+            });
+          }
         });
       });
       scope.querySelectorAll('[data-del]').forEach(btn => {

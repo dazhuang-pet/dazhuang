@@ -2,7 +2,7 @@
 import { bridge } from '../bridge.js';
 import { SCALE_MIN, SCALE_MAX } from '../config.js';
 import { canvas, engine, INST, IS_MAIN, HOVER_DELAY, SHY_HOLD, SLIDE_DUR, S, now, clamp, pushWindowRect } from './state.js';
-import { monitorAt, headLine, seatAnchorY, seatBottomY } from './geometry.js';
+import { monitorAt, headLine, seatAnchorY, seatBottomY, clampToVisibleMonitors } from './geometry.js';
 import { isLoopAction, refreshLayoutNow, stopLayoutPoll, wakeTick } from './main.js';
 
 export function setHidden(hidden) {
@@ -73,6 +73,14 @@ export function moveWindow(x, y) {
   const lay = layoutNow();
   x = Math.round(x);
   y = Math.round(y);
+  // 中央硬钳制（interact.7）：所有移窗路径（拖拽轮询/滑行/吸附落座/碰撞/
+  // 松手收尾）统一在此钳回工作区，不再靠各调用点自觉——上一轮钳制挂在
+  // 拖拽落点计算上，磁吸命中时被跳过、松手后贴边偷看又把人挪到任务栏
+  // 下方，实机仍能拉下去。贴边偷看（peek）是唯一故意半藏的例外；
+  // 圆环展开期窗口已扩窗，钳制会把圆心拽偏，也例外。
+  if (bridge.isDesktop() && S.ready && !S.peek && !S.ring && !S.ringOpening) {
+    [x, y] = clampToVisibleMonitors(x, y, lay);
+  }
   if (x === S.x && y === S.y) return;
   S.x = x;
   S.y = y;

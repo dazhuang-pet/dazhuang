@@ -107,6 +107,25 @@ object CharacterStore {
         }
     }
 
+    /** URL 导入落盘：JS 抓取素材后以 base64 逐个写入角色目录（路径防穿越） */
+    fun saveCharacterAsset(ctx: Context, charId: String, relPath: String, base64: String): String {
+        return try {
+            val dir = safeCharDir(ctx, charId)
+            val rel = relPath.replace('\\', '/').trim('/')
+            require(rel.isNotEmpty() && !rel.split('/').any { it == ".." || it == "." }) { "无效的素材路径" }
+            val target = File(dir, rel)
+            val dirCanonical = dir.canonicalPath + File.separator
+            require(target.canonicalPath.startsWith(dirCanonical)) { "无效的素材路径" }
+            target.parentFile?.mkdirs()
+            val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+            require(bytes.isNotEmpty()) { "素材内容为空" }
+            target.writeBytes(bytes)
+            JSONObject().put("ok", true).toString()
+        } catch (e: Exception) {
+            JSONObject().put("__error", e.message ?: "保存素材失败").toString()
+        }
+    }
+
     fun deleteCharacterAction(ctx: Context, charId: String, actionId: String): String {
         return try {
             val dir = safeCharDir(ctx, charId)

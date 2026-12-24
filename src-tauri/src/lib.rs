@@ -83,6 +83,9 @@ pub struct AppState {
     pub sock_hide_gen: AtomicU64,
     pub shot_hide_gen: AtomicU64,
     pub panel_hide_gen: AtomicU64,
+    /// 隐藏桌宠时连带隐藏的面板/角色助手原可见状态，显示时按原状态恢复
+    pub panel_hidden_with_pet: AtomicBool,
+    pub calibrator_hidden_with_pet: AtomicBool,
     pub shot_seq: AtomicU64,
     pub config_gen: AtomicU64,
     pub hit_dirty: AtomicBool,
@@ -127,6 +130,8 @@ impl AppState {
             sock_hide_gen: AtomicU64::new(0),
             shot_hide_gen: AtomicU64::new(0),
             panel_hide_gen: AtomicU64::new(0),
+            panel_hidden_with_pet: AtomicBool::new(false),
+            calibrator_hidden_with_pet: AtomicBool::new(false),
             shot_seq: AtomicU64::new(0),
             config_gen: AtomicU64::new(0),
             hit_dirty: AtomicBool::new(true),
@@ -504,6 +509,10 @@ fn apply_switches(state: &AppState, text: &str) {
 /// 统一的面板隐藏并闲置延迟销毁路径：
 /// 立即隐藏避免视觉延迟，保留 20 秒热缓存让右键/圆环二次打开瞬开，超时无操作再 destroy 释放 WebView2 内存
 fn hide_panel_restore(app: &AppHandle) {
+    // 用户自己关面板：清掉「随桌宠隐藏」的恢复记录，显示桌宠时不再把面板弹回来
+    app.state::<AppState>()
+        .panel_hidden_with_pet
+        .store(false, Ordering::SeqCst);
     let gen = app
         .state::<AppState>()
         .panel_hide_gen
@@ -915,6 +924,38 @@ fn set_pets_hidden(app: AppHandle, state: State<AppState>, hidden: bool) {
             let _ = win.set_always_on_top(true);
             let _ = win.set_focusable(false);
             let _ = win.show();
+        }
+    }
+    // 隐藏桌宠连设置面板与角色助手一并隐藏；显示时按隐藏前状态恢复
+    // （隐藏前没开的不会被弹出来）。直接 hide/show 保留窗口与前端状态，
+    // 不走面板的闲置销毁路径，恢复即原样。
+    if hidden {
+        if let Some(panel) = app.get_webview_window("panel") {
+            let was = panel.is_visible().unwrap_or(false);
+            state.panel_hidden_with_pet.store(was, Ordering::SeqCst);
+            if was {
+                let _ = panel.hide();
+            }
+        }
+        if let Some(cal) = app.get_webview_window("calibrator") {
+            let was = cal.is_visible().unwrap_or(false);
+            state.calibrator_hidden_with_pet.store(was, Ordering::SeqCst);
+            if was {
+                let _ = cal.hide();
+            }
+        }
+    } else {
+        if state.panel_hidden_with_pet.swap(false, Ordering::SeqCst) {
+            if let Some(panel) = app.get_webview_window("panel") {
+                let _ = panel.show();
+                let _ = panel.set_focus();
+            }
+        }
+        if state.calibrator_hidden_with_pet.swap(false, Ordering::SeqCst) {
+            if let Some(cal) = app.get_webview_window("calibrator") {
+                let _ = cal.show();
+                let _ = cal.set_focus();
+            }
         }
     }
     #[cfg(windows)]
@@ -1377,6 +1418,14 @@ async fn open_panel(app: AppHandle, state: State<'_, AppState>, page: String) ->
         }
     }
     Ok(())
+}
+
+#[tauri::command]
+fn set_panel_title(app: AppHandle, title: String) {
+    // 设置页窗口标题与当前角色名字一致；托盘与 app 名字不变
+    if let Some(panel) = app.get_webview_window("panel") {
+        let _ = panel.set_title(&title);
+    }
 }
 
 #[tauri::command]
@@ -3698,6 +3747,7 @@ pub fn run() {
             sock_take_pending,
             sock_take_preload,
             open_panel,
+            set_panel_title,
             close_panel,
             set_panel_prefill,
             take_panel_prefill,

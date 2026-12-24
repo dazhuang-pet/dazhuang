@@ -1,4 +1,4 @@
-// 回归测试：陪伴概览在外观页顶部，隐藏/召回/退出在标题区始终显示，真实点击路径
+// 回归测试：陪伴概览已移互动页（interact.4），隐藏/召回/退出在标题区始终显示，真实点击路径
 // 背景：三按钮先迁外观页顶部，后上移窗口标题区右侧（文案隐藏/召回/退出）。
 // 静态断言测不出未导入标识符类点击即抛错，必须构造 DOM 真实点击一遍。
 import assert from 'node:assert/strict';
@@ -68,13 +68,13 @@ PS.cfg = loadConfig('', []);
 syncActiveChar();
 const view = renderLook();
 const html = view.html();
-assert.ok(html.includes('陪伴概览') && html.includes('kv-compact'), '外观页顶部应有紧凑陪伴概览');
-assert.ok(html.indexOf('陪伴概览') < html.indexOf('>角色'), '陪伴概览应在角色区上方');
+assert.ok(!html.includes('陪伴概览'), '陪伴概览已移互动页，外观页不应再有');
 assert.ok(!html.includes('常用开关'), '常用开关区块应已移除');
 assert.equal(bridge.isDesktop(), true, '测试应模拟桌面端');
-for (const [id, label] of [['btn-imp-dir', '导入文件夹'], ['btn-imp-zip', '导入 ZIP'], ['btn-imp-url', '导入 URL'], ['btn-new-char', '新建角色'], ['btn-cal', '角色助手'], ['btn-char-dir', '打开目录']]) {
+for (const [id, label] of [['btn-imp-dir', '导入文件夹'], ['btn-imp-zip', '导入 ZIP'], ['btn-imp-url', '导入 URL'], ['btn-new-char', '新建角色'], ['btn-char-dir', '打开目录']]) {
   assert.ok(html.includes(`id="${id}"`) && html.includes(label), `外观页桌面端应含导入行按钮 ${label}`);
 }
+assert.ok(!html.includes('id="btn-cal"'), '外观页不应再有角色助手按钮（interact.4）');
 for (const id of ['btn-hide', 'btn-recall', 'btn-quit']) {
   assert.ok(!html.includes(`id="${id}"`), `外观页内不应再有 ${id}（已上移标题区）`);
 }

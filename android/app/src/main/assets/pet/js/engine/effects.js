@@ -166,6 +166,115 @@ class EffectsMixin {
   }
 
 
+  // ---------- 头部互动台词气泡 ----------
+  _drawSayBubble(ctx, now) {
+    const s = this.say;
+    if (!s) return;
+    const age = now - s.t0;
+    if (age < 0 || age >= s.dur) { this.say = null; return; }
+    const alpha = age < 0.12 ? age / 0.12 : (age > s.dur - 0.35 ? (s.dur - age) / 0.35 : 1);
+    const px = Math.round(clamp(26 * this.effectScale(), 13 * (this.dpr || 1), 24 * (this.dpr || 1)));
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+    ctx.font = `600 ${px}px ${FONT_STACK}`;
+    const padX = Math.max(10, Math.round(px * 0.7));
+    // 长台词自动换行（最多 3 行，超出省略），气泡不溢出画布
+    const maxTextW = Math.max(px * 4, this.W - padX * 2 - 8);
+    const lines = [];
+    let cur = '';
+    for (const ch of String(s.text)) {
+      if (cur && ctx.measureText(cur + ch).width > maxTextW) {
+        lines.push(cur);
+        cur = ch;
+        if (lines.length >= 3) break;
+      } else {
+        cur += ch;
+      }
+    }
+    if (lines.length < 3 && cur) lines.push(cur);
+    if (lines.length === 3 && ctx.measureText(lines[2]).width > maxTextW) {
+      while (lines[2].length > 1 && ctx.measureText(lines[2] + '…').width > maxTextW) {
+        lines[2] = lines[2].slice(0, -1);
+      }
+      lines[2] += '…';
+    }
+    const tw = Math.max(...lines.map(l => ctx.measureText(l).width), px);
+    const w = Math.min(this.W - 8, tw + padX * 2);
+    const lh = Math.round(px * 1.35);
+    const h = Math.round(lh * lines.length + px * 0.55);
+    // 锚点在头部点击处上方，钳制在画布内不遮出窗口
+    const ax = clamp(s.nx, 0, 1) * this.W;
+    const ay = this.headroom + clamp(s.ny, 0, 1) * this.petH;
+    const x = clamp(ax - w / 2, 4, Math.max(4, this.W - w - 4));
+    const y = clamp(ay - h - px * 0.9, 4, Math.max(4, this.headroom + this.petH - h - 4));
+    ctx.fillStyle = 'rgba(255,252,248,0.96)';
+    ctx.strokeStyle = 'rgba(60,45,35,0.85)';
+    ctx.lineWidth = Math.max(1.5, px * 0.09);
+    ctx.lineJoin = 'round';
+    // 框+尾巴单路径一体轮廓（interact.7）：旧画法框与三角分开描边，
+    // 三角顶边在框底画出一道缝、描边断开。现把尾巴并入底边路径，
+    // 一次 fill+stroke，底色描边无缝衔接。
+    const tailX = clamp(ax, x + px * 0.7, x + w - px * 0.7);
+    const tailHalf = px * 0.32;
+    const tailTipY = y + h + px * 0.42;
+    const r = Math.min(h * 0.42, px * 0.8, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.lineTo(tailX + tailHalf, y + h);
+    ctx.lineTo(tailX, tailTipY);
+    ctx.lineTo(tailX - tailHalf, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#3a2c22';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    lines.forEach((line, i) => {
+      ctx.fillText(line, x + w / 2, y + (h - lh * lines.length) / 2 + lh * (i + 0.5) + 1,
+        Math.max(16, w - padX));
+    });
+    ctx.restore();
+  }
+
+  // ---------- 头部互动粒子（爱心上飘 / 泪珠下落） ----------
+  _drawParticles(ctx, now) {
+    if (!this.particles || !this.particles.length) return;
+    const base = clamp(22 * this.effectScale(), 10 * (this.dpr || 1), 26 * (this.dpr || 1));
+    ctx.save();
+    for (const p of this.particles) {
+      const age = now - p.t0;
+      if (age < 0 || age >= p.life) continue;
+      const k = age / p.life;
+      const x = (p.x + p.vx * age) * this.W;
+      const y = this.headroom + (p.y + p.vy * age) * this.petH;
+      const size = base * p.size * (0.7 + 0.3 * Math.min(1, k * 3));
+      ctx.globalAlpha = clamp(k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85, 0, 1);
+      if (p.kind === 'tear') {
+        ctx.fillStyle = '#7cc4ff';
+        ctx.beginPath();
+        ctx.moveTo(x, y - size * 0.55);
+        ctx.quadraticCurveTo(x + size * 0.42, y + size * 0.18, x, y + size * 0.48);
+        ctx.quadraticCurveTo(x - size * 0.42, y + size * 0.18, x, y - size * 0.55);
+        ctx.fill();
+      } else {
+        // 爱心：两圆弧 + 下尖
+        ctx.fillStyle = '#ff7fa5';
+        const r = size * 0.32;
+        ctx.beginPath();
+        ctx.arc(x - r * 0.95, y - r * 0.35, r, Math.PI * 0.9, Math.PI * 1.95);
+        ctx.arc(x + r * 0.95, y - r * 0.35, r, Math.PI * 1.05, Math.PI * 2.1);
+        ctx.lineTo(x, y + size * 0.62);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
 }
 
 export function attachEffects(EngineClass) {

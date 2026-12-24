@@ -28,6 +28,8 @@ export function openModalDialog({
   dlg.id = id;
   dlg.className = 'modal-dialog' + (className ? ' ' + className : '');
   dlg.setAttribute('closedby', 'any');
+  dlg.setAttribute('role', 'dialog');
+  dlg.setAttribute('aria-modal', 'true');
   dlg.setAttribute('aria-labelledby', `${id}-title`);
   dlg.innerHTML = `
     <div class="modal-head">

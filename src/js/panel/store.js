@@ -6,18 +6,20 @@ import {
   SIZE_MIN, SIZE_MAX, DEFAULT_SIZE, SIZE_PX_PER_UNIT, resolveCharEffectiveMetrics, sizeToScale
 } from '../config.js';
 import {
-  BUILTIN_DAZHUANG, BINDING_SLOTS, CharacterRegistry,
-  resolveAvatarUrl, resolveAvatarUrls
+  BUILTIN_DAZHUANG, BINDING_SLOTS, CharacterRegistry
 } from '../character.js';
 import { esc, openModalDialog as _openModal, askText as _askText } from '../shared/modal.js';
 import { snapshotPanelState, diffPanelPatch, applyReminderOps, mergeBaselineWithPatch } from '../shared/save_merge.js';
 
 export { esc };
 
+// 导航菜单（导入皮肤在「外观」页，氛围/多只在「互动」页）
 export const PAGES = [
-  ['look', '外观'], ['actions', '动作'],
-  ['calibrator', '角色助手'], ['remind', '提醒'], ['setup', '设置']
+  ['look', '外观'], ['actions', '动作'], ['interact', '互动'],
+  ['ring', '圆环'], ['remind', '提醒'], ['setup', '设置']
 ];
+// 移动端不显示圆环页（kaiwen 2026-12-21：长按冲突且没必要配置）
+export const visiblePages = () => PAGES.filter(([k]) => k !== 'ring' || !bridge.isAndroid());
 export const HOVER_PREVIEW_DELAY = 600;
 
 export const PS = {
@@ -373,7 +375,7 @@ export function switchPage(p) {
     return;
   }
   if (p === 'ring') {
-    PS.page = 'setup';
+    PS.page = bridge.isAndroid() ? 'setup' : 'ring';
   } else if (p === 'help') {
     PS.page = 'setup';
     render();
@@ -402,14 +404,20 @@ export async function render() {
   const targetTop = samePage ? prevTop : (Number.isFinite(PS.scrollByPage[PS.page]) ? PS.scrollByPage[PS.page] : 0);
   const targetLeft = samePage ? prevLeft : 0;
   syncActiveChar();
+  // 电脑端设置页标题与角色名字一致（托盘/app 名不变）；换角色/改名后 render 同步
+  if (bridge.isDesktop()) {
+    const title = PS.activeChar.name || '大壮';
+    if (document.title !== title) document.title = title;
+    if (PS._panelTitle !== title) {
+      PS._panelTitle = title;
+      bridge.setPanelTitle(title).catch(() => {});
+    }
+  }
   const v = bridge.version();
   const verText = `全平台版 v${esc(v)}`;
-  const avatarUrls = resolveAvatarUrls(PS.activeChar, PS.charState.variant);
-  const avatarUrl = avatarUrls[0] || resolveAvatarUrl(PS.activeChar, PS.charState.variant);
   PS.rootEl.innerHTML = `
     <div class="card">
       <div class="header">
-        <img class="avatar" src="${esc(avatarUrl)}" data-fallbacks="${esc(JSON.stringify(avatarUrls))}" alt="" title="${esc(PS.activeChar.name)}">
         <div class="header-text">
           <div class="title">${esc(PS.activeChar.name)}</div>
           <div class="sub">${PS.embedded ? '安卓悬浮桌宠' : verText}</div>
@@ -418,12 +426,12 @@ export async function render() {
         <div class="header-actions">
           <button class="hbtn" id="btn-hide" title="隐藏桌宠">隐藏</button>
           <button class="hbtn" id="btn-recall" title="把大壮叫回来">召回</button>
-          <button class="hbtn quit" id="btn-quit" title="退出程序">退出</button>
+          <button class="hbtn quit quit-red" id="btn-quit" title="退出程序">退出</button>
         </div>
-        ${PS.embedded ? '<button class="icon-btn" id="btn-close" title="关闭">✕</button>' : ''}
+        ${PS.embedded ? '<button class="icon-btn" id="btn-close" title="关闭" aria-label="关闭面板">✕</button>' : ''}
       </div>
-      <div class="nav">${PAGES.filter(([k]) => !(bridge.isAndroid() && k === 'calibrator')).map(([k, n]) =>
-        `<button class="${k === PS.page ? 'active' : ''}" data-page="${k}">${n}</button>`).join('')}</div>
+      <div class="nav" role="navigation" aria-label="设置页面">${visiblePages().map(([k, n]) =>
+        `<button class="${k === PS.page ? 'active' : ''}" data-page="${k}"${k === PS.page ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</div>
       <div class="content" id="content"></div>
       <div class="scroll-thumb" id="scroll-thumb"></div>
       <div class="footer"><span class="chip">${PS.embedded ? 'Android' : (window.__TAURI__ ? 'Desktop' : 'Preview')}</span><span>${verText}</span></div>
@@ -503,16 +511,22 @@ export async function render() {
   PS.lastRenderedPage = PS.page;
 }
 
-export const switchHtml = (on, tag) =>
-  `<button class="switch ${on ? 'on' : ''}" data-tag="${tag}"></button>`;
+export const switchHtml = (on, tag, disabled = false) =>
+  `<button type="button" class="switch ${on ? 'on' : ''}" role="switch" aria-checked="${on ? 'true' : 'false'}" data-tag="${tag}"${disabled ? ' disabled aria-disabled="true"' : ''}></button>`;
 
 export function bindSwitches(scope, onChange, excludeSelector = '') {
   scope.querySelectorAll('.switch').forEach(el => {
     if (excludeSelector && el.closest(excludeSelector)) return;
+    if (!el.getAttribute('aria-label')) {
+      const row = el.closest('.row');
+      const label = row && row.querySelector('.label');
+      if (label) el.setAttribute('aria-label', label.textContent.trim());
+    }
     el.addEventListener('click', () => {
       const tag = el.dataset.tag;
       const val = !el.classList.contains('on');
       el.classList.toggle('on', val);
+      el.setAttribute('aria-checked', val ? 'true' : 'false');
       onChange(tag, val);
     });
   });
@@ -527,7 +541,7 @@ export function scaleRow(id) {
     <div class="row"><div class="grow">
       <div class="label">桌宠大小</div>
       <div class="slider-row">
-        <input type="range" id="${id}" min="${SIZE_MIN}" max="${SIZE_MAX}" step="1" value="${curSize}">
+        <input type="range" aria-label="桌宠大小" id="${id}" min="${SIZE_MIN}" max="${SIZE_MAX}" step="1" value="${curSize}">
         <input type="number" id="${id}-num" min="${SIZE_MIN}" max="${SIZE_MAX}" step="1" value="${curSize}" style="width:62px;text-align:right" title="直接输入大小数值（${SIZE_MIN} ~ ${SIZE_MAX}，10 = 1 倍 Win10 任务栏高度 ${10 * SIZE_PX_PER_UNIT}px，默认 ${DEFAULT_SIZE}）">
       </div>
     </div></div>`;

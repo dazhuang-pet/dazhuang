@@ -9,6 +9,7 @@ import { buildClosedMap, buildClosedGroupsMap, resolveBlinkGroupTiming } from '.
 import { computeAutoFit } from '../matting.js';
 import { computeFrameLayout, projectFramePoint, projectNormPoint, computeEffectMetrics, resolveFxConfig } from '../shared/frame_layout.js';
 import { drawMicroFxRegion, isMicroOverlayFxMode } from '../shared/micro_fx.js';
+import { avoidPool } from '../shared/inst_dedup.js';
 
 import {
   SWITCH_FADE, FX_DUR, BLINK_GAP, BLINK_DUR, BLINK_TYPING_GAP,
@@ -42,6 +43,7 @@ import {
 } from '../shared/math.js';
 import { attachMicroMotion } from './micro_motion.js';
 import { attachEffects } from './effects.js';
+import { headBoxFromEyes, pointInBox, inverseFramePoint } from '../shared/interact_logic.js';
 
 export class Engine {
   constructor(canvas) {
@@ -101,6 +103,7 @@ export class Engine {
     this._lastRenderTilt = 0;
     this.history = [];
     this.shuffleBag = []; // 随机模式公平轮播袋：勾选动作每轮各播一次再洗牌
+    this.avoidActions = new Set(); // 多只大壮：其他大壮正在播的动作，自动轮换避开
     this.seqMode = false;
     this.loopOrder = [];
     this.actionOrder = [];
@@ -116,6 +119,9 @@ export class Engine {
     this.fx = [];
     this.board = null;
     this.osd = null;
+    this.say = null;        // 头部互动台词气泡 {text,t0,dur,nx,ny}
+    this.particles = [];    // 头部互动粒子（爱心/泪珠），数量克制、播完即清
+    this.eyeBoxes = new Map(); // act#frameIdx -> 原图坐标眼框（头部判定用）
     this.squashK = 1;
     // 拖拽阻尼单摆物理状态（绕抓取锚点旋转，零平移偏移）
     this.dragAngle = 0;
@@ -330,6 +336,33 @@ export class Engine {
       return act.blink.eyeFixed || null;
     };
     this._effBlinkCfg = effBlinkCfg;
+    // 头部判定眼框：与眨眼同源，但不受 blink.mode='off' 影响
+    // （拎起/翻滚/听歌/扔袜子不眨眼，眼位标定仍可定位头部）
+    const headEyeBoxes = (act, idx) => {
+      const ov = variantOv(act);
+      const ovBlink = ov && ov.blink && typeof ov.blink === 'object' ? ov.blink : null;
+      if (ovBlink) {
+        if (Array.isArray(ovBlink.eyeFixedList) && ovBlink.eyeFixedList[idx]) return ovBlink.eyeFixedList[idx];
+        if (Array.isArray(ovBlink.eyeFixed)) return ovBlink.eyeFixed;
+      }
+      const fk = (act.blink && Array.isArray(act.blink.frameKeys)) ? act.blink.frameKeys[idx] : act.id;
+      const table = (charSpec.builtin && charSpec.id === 'dazhuang' && fk && EYE_FIXED_BY_SKIN[fk])
+        ? EYE_FIXED_BY_SKIN[fk][variantId] : null;
+      if (table && (!isLegacySharedEdit(act) || !legacySharedApplies(act))) return table;
+      if (act.blink) {
+        if (Array.isArray(act.blink.eyeFixedList) && act.blink.eyeFixedList[idx]) return act.blink.eyeFixedList[idx];
+        if (Array.isArray(act.blink.eyeFixed)) return act.blink.eyeFixed;
+      }
+      return (fk ? EYE_FIXED[fk] : null) || table || null;
+    };
+    this.eyeBoxes = new Map();
+    for (const item of validActions) {
+      const { act, frameEntries } = item;
+      frameEntries.forEach((fe, idx) => {
+        const boxes = normBoxes(fe && fe.source, headEyeBoxes(act, idx));
+        if (Array.isArray(boxes) && boxes.length) this.eyeBoxes.set(`${act.id}#${idx}`, boxes);
+      });
+    }
 
     // 为开启 mode === 'auto' 的动作收集原始尺寸画布以合成闭眼帧
     const autoBlinkSprites = new Map();
@@ -758,6 +791,9 @@ export class Engine {
     const target = b && b[slot];
     if (target && this.hasAction(target)) return target;
     if (slot === 'default') return this.defaultActionId();
+    // 头部互动槽位：第三方皮肤未配置时回退默认动作，互动反馈（气泡/粒子）照常
+    if (slot === 'poke' || slot === 'pet' || slot === 'press'
+      || slot === 'angry' || slot === 'cry') return this.defaultActionId();
     return null;
   }
 
@@ -1507,21 +1543,24 @@ export class Engine {
         ? nonTrig.filter(k => !this.isInteractionBound(k))
         : avail.filter(k => !this.isInteractionBound(k)));
     if (!poolAll.length) return this.act;
+    // 多只去重：避开其他大壮当前动作（池子不够时 avoidPool 原样返回，允许重复）
+    const pool = avoidPool(poolAll, this.avoidActions);
+    if (pool.length === 1 && pool[0] !== this.act) return pool[0];
     if (poolAll.length === 1) return poolAll[0];
     if (this.seqMode) {
-      const i = poolAll.indexOf(this.act);
-      return poolAll[(i + 1) % poolAll.length];
+      const i = pool.indexOf(this.act);
+      return pool[(i + 1) % pool.length];
     }
     const wMap = this.actionWeightOverrides || {};
-    const hasCustomWeight = poolAll.some(k => {
+    const hasCustomWeight = pool.some(k => {
       const w = Number(wMap[k]);
       return Number.isFinite(w) && w > 0 && Math.abs(w - 1) > 1e-6;
     });
     if (hasCustomWeight) {
-      const recent = this.history.slice(-Math.min(3, poolAll.length - 1));
-      let cands = poolAll.filter(k => k !== this.act && !recent.includes(k));
-      if (!cands.length) cands = poolAll.filter(k => k !== this.act);
-      if (!cands.length) cands = poolAll;
+      const recent = this.history.slice(-Math.min(3, pool.length - 1));
+      let cands = pool.filter(k => k !== this.act && !recent.includes(k));
+      if (!cands.length) cands = pool.filter(k => k !== this.act);
+      if (!cands.length) cands = pool;
       const weights = cands.map(k => {
         const w = Number(wMap[k]);
         return (Number.isFinite(w) && w > 0) ? w : 1;
@@ -1540,10 +1579,10 @@ export class Engine {
     // 18% 总概率稀释，勾选了也极少自动播放。
     // 当前动作若是手动预览/打字返回等路径进入的，它在本轮还没被自动播到，
     // 不能从袋里删掉破坏覆盖保证；只是本次不选它（避免立刻重复）
-    this.shuffleBag = this.shuffleBag.filter(k => poolAll.includes(k));
+    this.shuffleBag = this.shuffleBag.filter(k => pool.includes(k));
     if (!this.shuffleBag.some(k => k !== this.act)) {
       const keepCurrent = this.shuffleBag.includes(this.act);
-      this.shuffleBag = poolAll.filter(k => k !== this.act);
+      this.shuffleBag = pool.filter(k => k !== this.act);
       for (let i = this.shuffleBag.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [this.shuffleBag[i], this.shuffleBag[j]] = [this.shuffleBag[j], this.shuffleBag[i]];
@@ -1551,7 +1590,7 @@ export class Engine {
       if (keepCurrent) this.shuffleBag.push(this.act);
     }
     // 袋内优先避开最近播过的（不破坏覆盖：只是本轮内先后次序）
-    const recent = this.history.slice(-Math.min(3, poolAll.length - 1));
+    const recent = this.history.slice(-Math.min(3, pool.length - 1));
     let idx = this.shuffleBag.findIndex(k => k !== this.act && !recent.includes(k));
     if (idx < 0) idx = this.shuffleBag.findIndex(k => k !== this.act);
     if (idx < 0) idx = 0;
@@ -1658,6 +1697,10 @@ export class Engine {
     if (this.osd && Number.isFinite(this.osd.dur) && now - this.osd.t0 >= this.osd.dur) {
       this.osd = null;
     }
+    if (this.say && now - this.say.t0 >= this.say.dur) this.say = null;
+    if (this.particles.length) {
+      this.particles = this.particles.filter(p => p && now - p.t0 < p.life);
+    }
   }
 
   addBubble(ch, now = nowSec()) {
@@ -1733,6 +1776,68 @@ export class Engine {
     this._dirty = true;
   }
 
+  // ---------- 头部互动（判定 / 台词气泡 / 粒子） ----------
+  /**
+   * 客户端坐标是否落在头部区域。
+   * 路径：client -> 画布后备像素 -> 去 spinPad/headroom -> stage 归一化
+   * -> 角色画布坐标 (CW×CH) -> 逆帧变换 (rot/flip/s/锚点) -> 原图坐标，
+   * 与当前帧眼框外扩的头部框比较。倒立/侧卧/镜像都跟随眼位。
+   * 返回 {head: true|false|null, nx, ny}：head=null 表示当前动作无眼框
+   * （闭眼动作/第三方皮肤未标定），调用方降级为整身判定；
+   * nx/ny 为点击点 stage 归一化坐标（气泡/粒子锚点）。
+   */
+  headHitAtClient(clientX, clientY, now = nowSec()) {
+    const rect = this.canvas && this.canvas.getBoundingClientRect
+      ? this.canvas.getBoundingClientRect() : null;
+    if (!rect || rect.width <= 0 || rect.height <= 0
+      || !Number.isFinite(clientX) || !Number.isFinite(clientY)) {
+      return { head: null, nx: 0.5, ny: 0.3 };
+    }
+    const bx = (clientX - rect.left) / rect.width * this.canvas.width;
+    const by = (clientY - rect.top) / rect.height * this.canvas.height;
+    const stageX = bx - (this.spinPadL || 0);
+    const stageY = by - (this.spinPadT || 0) - this.headroom;
+    const nx = clamp(stageX / Math.max(1, this.W), 0, 1);
+    const ny = clamp(stageY / Math.max(1, this.petH), 0, 1);
+    const frame = this.currentFrame(now);
+    if (!frame || !frame.transform) return { head: null, nx, ny };
+    const boxes = this.eyeBoxes.get(`${this.act}#${frame.idx}`)
+      || this.eyeBoxes.get(`${this.act}#0`);
+    if (!boxes) return { head: null, nx, ny };
+    const tr = frame.transform;
+    const box = headBoxFromEyes(boxes, tr.iw, tr.ih);
+    if (!box) return { head: null, nx, ny };
+    const [sx, sy] = inverseFramePoint(
+      { ...tr, anchorX: this.anchorX, anchorY: this.anchorY },
+      nx * this.CW, ny * this.CH);
+    return { head: pointInBox(box, sx, sy), nx, ny };
+  }
+
+  /** 整句台词气泡（区别于打字飘单字 addBubble），锚点为 stage 归一化坐标。 */
+  sayBubble(text, dur = 1.8, nx = 0.5, ny = 0.25, now = nowSec()) {
+    this.say = { text: String(text), t0: now, dur, nx, ny };
+    this._dirty = true;
+  }
+
+  /** 爱心/泪珠粒子：数量克制（≤14/次、总量 ≤28），寿命到自动清，不常驻。 */
+  addParticles(kind, nx = 0.5, ny = 0.3, count = 8, now = nowSec()) {
+    const n = Math.min(14, Math.max(1, Math.round(count) || 8));
+    for (let i = 0; i < n; i++) {
+      this.particles.push({
+        kind,
+        x: nx + rand(-0.13, 0.13),
+        y: ny + rand(-0.05, 0.05),
+        vx: rand(-0.05, 0.05),
+        vy: kind === 'tear' ? rand(0.10, 0.20) : rand(-0.16, -0.08),
+        size: rand(0.7, 1.25),
+        t0: now + i * 0.045,
+        life: rand(0.9, 1.3),
+      });
+    }
+    while (this.particles.length > 28) this.particles.shift();
+    this._dirty = true;
+  }
+
   hasActiveMicroMotion() {
     const meta = this.getActionMeta(this.act);
     const eff = (meta && meta.effects) || {};
@@ -1775,7 +1880,8 @@ export class Engine {
     }
     if (this.portal || this.dragShake > 0.001 || Math.abs(this.dragAngle) > 0.001) return true;
     this._pruneTransientFx(now);
-    if (this.bubbles.length || this.notes.length || this.fx.length || this.board || this.osd) return true;
+    if (this.bubbles.length || this.notes.length || this.fx.length || this.board || this.osd
+      || this.say || this.particles.length) return true;
     const boardAct = this.resolveBinding ? this.resolveBinding('remindBoard') : null;
     if (!this.remind && (this.act === 'sign' || this.act === boardAct)
       && (this.charId === 'dazhuang' || this.act === 'sign')) {
@@ -2088,6 +2194,8 @@ export class Engine {
           else if (r.mode === 'notes') active = hasNotes;
           else if (r.mode === 'dust') active = hasDust;
           else if (r.mode === 'board') active = hasBoard;
+          else if (r.mode === 'hearts') active = Array.isArray(this.particles) && this.particles.some(pt => pt && pt.kind === 'heart');
+          else if (r.mode === 'sweat') active = Number(this.sweat) > 0.02 || this.dragging;
         }
         if (!active) continue;
         const box = this._mapImageNormBox(this.act, _fxFrameIdx, r.box, true);
@@ -2100,6 +2208,8 @@ export class Engine {
       }
     }
 
+    this._drawParticles(ctx, now);
+    this._drawSayBubble(ctx, now);
     this._drawOSD(ctx, now);
     ctx.restore();
     this._stageRendered = true;

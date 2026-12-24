@@ -346,8 +346,7 @@ await test('运行时冒烟：设置面板 store + 全部 7 个页面渲染无�
     assert.equal(typeof html, 'string', `页面 ${name} html() 未返回字符串`);
     assert.ok(html.trim().length > 20, `页面 ${name} 渲染为空白`);
     if (name === 'look') {
-      assert.ok(html.includes('陪伴概览') && html.includes('kv-compact'), '外观页顶部应有紧凑陪伴概览');
-      assert.ok(html.indexOf('陪伴概览') < html.indexOf('>角色'), '陪伴概览应在角色区上方');
+      assert.ok(!html.includes('陪伴概览'), '陪伴概览已移互动页（interact.4）');
       for (const id of ['btn-hide', 'btn-recall', 'btn-quit']) {
         assert.ok(!html.includes(`id="${id}"`), `外观页内不应再有 ${id}（已上移标题区）`);
       }
@@ -1390,10 +1389,11 @@ await test('回归测试：安卓物理防上飞与防卡死、设置实时预�
     'panel/store.js 在安卓端必须字段级持久化并同步当前角色的 size');
 
   // Mobile-tailored UI: hide ring menu & calibrator, enable action delete & ZIP import/export
-  assert.ok(storeJs.includes("!(bridge.isAndroid() && k === 'calibrator')") && storeJs.includes("bridge.isAndroid() ? 'look' : 'calibrator'"),
-    'panel/store.js 在安卓端应隐藏角色助手页面');
-  assert.ok(setupJs.includes("const mobile = bridge.isAndroid()") && setupJs.includes("const ringView = mobile ? null : renderRing()"),
-    'panel/page_setup.js 在安卓端应隐藏圆环菜单配置');
+  assert.ok(!storeJs.includes("['calibrator', '角色助手']") && storeJs.includes("['interact', '互动']")
+    && storeJs.includes("bridge.isAndroid() ? 'look' : 'calibrator'"),
+    'panel/store.js 导航菜单应无角色助手、有互动页，calibrator 内部路由保留');
+  assert.ok(!setupJs.includes('renderRing'),
+    'panel/page_setup.js 不再内嵌圆环配置（interact.4 圆环单独成页，移动端隐藏入口）');
   assert.ok(actJs.includes('const canDelete = bridge.isDesktop() || bridge.isAndroid()'),
     'panel/page_actions.js 在安卓端应开放动作删除按钮');
   assert.ok(lookJs.includes('btn-imp-zip') && lookJs.includes('btn-exp-zip'),
@@ -1404,8 +1404,8 @@ await test('回归测试：安卓物理防上飞与防卡死、设置实时预�
     'CharacterStore.kt 应实现本地角色存储、动作删除及 ZIP 导入导出');
   assert.ok(petBridgeKt.includes('char_protocol_base') && petBridgeKt.includes('importCharacterZip'),
     'PetBridge.kt 应暴露 /petchar/ 协议基址与角色管理接口');
-  assert.ok(helpJs.includes('bridge.isAndroid()') && helpJs.includes('桌面界限示意'),
-    'panel/page_help.js 应同步更新安卓端专属帮助与桌面端角色助手说明');
+  assert.ok(helpJs.includes('bridge.isAndroid()') && helpJs.includes('互动 → 开关'),
+    'panel/page_help.js 应同步更新安卓端专属帮助与互动页分组说明');
 });
 
 // 36. 回归测试（Dev.19 切换角色/皮肤立即阻断后台轮播与过渡、以真实锚点 (anchorX, anchorY) 直切落位后再激活循环，杜绝位置闪动与误跌落着地）
@@ -1753,16 +1753,16 @@ await test('Dev.37 统一微动特效架构：移除独立 FX 面板、7 种特�
   const sharedMicro = await import(pathToFileURL(path.join(root, 'src/js/shared/micro_motion.js')).href);
 
   // 1) 独立 FX 面板/按钮/模块必须已彻底移除
-  assert.ok(!html.includes('id="modeFx"'), 'calibrator.html 不应再包含 #modeFx 按钮');
+  assert.ok(html.includes('id="modeFx"'), 'interact.8: 特效页签 #modeFx 应存在（微动/特效分开）');
   assert.ok(!html.includes('id="fxPanel"'), 'calibrator.html 不应再包含 #fxPanel 浮层');
   assert.ok(!fs.existsSync(path.join(root, 'src/js/calibrator/fx_ui.js')), 'fx_ui.js 应已移除');
-  assert.ok(!mainSrc.includes("editMode === 'fx'"), 'main.js 不应再包含独立 fx 编辑模式');
+  assert.ok(mainSrc.includes("editMode === 'fx'"), 'interact.8: main.js 应包含特效页签 fx 编辑模式');
 
   // 2) #microMode 必须包含全部 4 种变形 + 7 种特效（共 11 种）
   for (const m of ['sway', 'nod', 'rotate', 'breath', 'scratch', 'zzz', 'dizzy', 'typingBubbles', 'notes', 'dust', 'board']) {
     assert.ok(html.includes(`value="${m}"`), `#microMode 缺少选项 ${m}`);
   }
-  assert.ok(microFx.MICRO_FX_MODES.length === 7, 'MICRO_FX_MODES 应包含 7 种特效');
+  assert.ok(microFx.MICRO_FX_MODES.length === 9, 'MICRO_FX_MODES 应包含 9 种特效（含冒爱心/点击出汗）');
 
   // 3) P0 Bug #1: handleGlobalPointerUp 先保存 inter 再清理并提交 finishBoxCreate
   assert.ok(!/window\.addEventListener\('pointerup',\s*ev\s*=>\s*clearTransientPointerDrags\(ev\)\)/.test(mainSrc),
@@ -2038,7 +2038,7 @@ await test('Dev.40: alwaysOn 保留且仅触发型 FX 可见、dazhuang 显式�
   const conSrc = fs.readFileSync(path.join(root, 'src/js/engine/constants.js'), 'utf8');
   const charJson = JSON.parse(fs.readFileSync(path.join(root, 'src/assets/character.json'), 'utf8'));
 
-  assert.deepEqual(MICRO_TRIGGERED_FX_MODES, ['dizzy', 'typingBubbles', 'notes', 'dust', 'board']);
+  assert.deepEqual(MICRO_TRIGGERED_FX_MODES, ['dizzy', 'typingBubbles', 'notes', 'dust', 'board', 'hearts', 'sweat']);
   for (const m of ['dizzy', 'typingBubbles', 'notes', 'dust', 'board']) {
     assert.equal(isMicroTriggeredFxMode(m), true, `${m} 应显示常开开关`);
   }
@@ -2602,12 +2602,12 @@ test('Dev.58 回归：安卓端仅保留 ZIP 导入、URL 安全提示与异构 
   assert.ok(androidStart > 0 && androidEnd > androidStart, '应能定位外观页安卓分支');
   const androidBlock = lookSrc.slice(androidStart, androidEnd);
   assert.ok(androidBlock.includes('id="btn-imp-zip"'), '安卓端必须保留导入 ZIP 按钮');
-  assert.ok(!androidBlock.includes('id="btn-imp-url"'), '安卓端不得渲染导入 URL 按钮');
+  assert.ok(androidBlock.includes('id="btn-imp-url"'), '安卓端应渲染导入 URL 按钮（interact.4）');
   assert.ok(!androidBlock.includes('id="btn-imp-dir"'), '安卓端不得渲染导入文件夹按钮');
   assert.ok(lookSrc.includes('id="btn-imp-dir"') && lookSrc.includes('id="btn-imp-zip"') && lookSrc.includes('id="btn-imp-url"'),
     '桌面端仍须保留文件夹/ZIP/URL 三种导入');
-  assert.ok(lookSrc.includes("if (bridge.isAndroid && bridge.isAndroid())"),
-    '外观页导入事件入口必须提前拦截安卓端');
+  assert.ok(!lookSrc.includes('安卓端仅支持导入 ZIP'),
+    '外观页 URL 导入不应再拦截安卓端（interact.4）');
 
   const ioSrc = fs.readFileSync(path.join(root, 'src/js/calibrator/io.js'), 'utf8');
   const urlFnStart = ioSrc.indexOf('export async function loadFromRemoteUrl(');

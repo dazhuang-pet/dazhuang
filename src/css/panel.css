@@ -6,6 +6,7 @@
   --line: 226, 232, 240;
   --brand: 58, 132, 255;
   --brand-2: 37, 99, 235;
+  --brand-3: 29, 78, 216;
   --ok: 34, 170, 110;
   --warn: 235, 138, 45;
   --radius: 16px;
@@ -13,6 +14,21 @@
 }
 
 * { box-sizing: border-box; }
+
+/* F1 键盘焦点可见：所有可交互元素统一描边，鼠标点击不触发（:focus-visible） */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid rgb(var(--brand-2));
+  outline-offset: 2px;
+}
+.switch:focus-visible { outline-offset: 3px; }
+.skin-card:focus-visible,
+.char-card:focus-visible { outline-offset: 1px; }
 
 html:has(> body.panel-page),
 body.panel-page {
@@ -80,17 +96,8 @@ body.panel-page {
   align-items: center;
   gap: 10px;
   padding: 11px 16px 8px;
-  background: linear-gradient(135deg, rgba(58, 132, 255, 0.14), rgba(58, 132, 255, 0.02));
+  background: linear-gradient(135deg, rgba(var(--brand), 0.14), rgba(var(--brand), 0.02));
   cursor: default;
-}
-
-.header .avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  object-fit: cover;
-  background: #fff;
-  box-shadow: 0 3px 10px rgba(58, 132, 255, 0.3);
 }
 
 .header-text { min-width: 0; }
@@ -104,7 +111,7 @@ body.panel-page {
 }
 
 .header .sub {
-  font-size: 11px;
+  font-size: 12px;
   color: rgb(var(--ink-2));
   margin-top: 2px;
   white-space: nowrap;
@@ -134,14 +141,36 @@ body.panel-page {
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 .hbtn:hover {
-  background: rgba(58, 132, 255, 0.10);
-  color: rgb(var(--brand-2));
-  border-color: rgba(58, 132, 255, 0.35);
+  background: rgba(var(--brand), 0.10);
+  color: rgb(var(--brand-3));
+  border-color: rgba(var(--brand), 0.35);
 }
-.hbtn.quit:hover {
-  background: rgba(235, 76, 76, 0.10);
-  color: #c93b3b;
-  border-color: rgba(235, 76, 76, 0.35);
+/* 退出按钮与「删除当前角色」按钮（.btn.danger）同色：浅红底 + 深红字 */
+.hbtn.quit-red {
+  background: rgba(235, 76, 76, 0.12);
+  color: #b02a2a;
+  border-color: rgba(176, 42, 42, 0.35);
+}
+.hbtn.quit-red:hover {
+  background: rgba(235, 76, 76, 0.20);
+  color: #b02a2a;
+  border-color: rgba(176, 42, 42, 0.5);
+}
+/* 互动总开关关闭：下方互动菜单禁用置灰（概览/统计/玩法说明/氛围三项不受影响） */
+.ia-disabled { opacity: 0.55; }
+.switch:disabled { cursor: default; }
+.input:disabled, .select:disabled, textarea.input:disabled { cursor: default; color: rgb(var(--ink-2)); }
+/* 提醒列表时间与过期状态 */
+.rem-time {
+  font-size: 12px;
+  color: #52637a;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.rem-time.overdue { color: #b02a2a; font-weight: 600; }
+.chip.overdue {
+  background: rgba(176, 42, 42, 0.12);
+  color: #b02a2a;
 }
 
 .icon-btn {
@@ -169,6 +198,8 @@ body.panel-page {
 
 .nav button {
   flex: 1;
+  min-width: 0;
+  white-space: nowrap;
   border: none;
   background: transparent;
   color: rgb(var(--ink-2));
@@ -178,11 +209,11 @@ body.panel-page {
   cursor: pointer;
 }
 
-.nav button:hover { background: rgba(58, 132, 255, 0.08); }
+.nav button:hover { background: rgba(var(--brand), 0.08); }
 
 .nav button.active {
-  background: rgba(58, 132, 255, 0.14);
-  color: rgb(var(--brand-2));
+  background: rgba(var(--brand), 0.14);
+  color: rgb(var(--brand-3));
 }
 
 .content {
@@ -215,7 +246,7 @@ body.panel-page {
 }
 
 .section-title {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   color: rgb(var(--ink-2));
   letter-spacing: 0.4px;
@@ -259,7 +290,7 @@ body.panel-page {
 
 .row .grow { flex: 1; min-width: 0; }
 .row .label { font-size: 13px; font-weight: 600; }
-.row .desc { font-size: 11px; color: rgb(var(--ink-2)); margin-top: 2px; }
+.row .desc { font-size: 12px; line-height: 1.5; color: rgb(var(--ink-2)); margin-top: 2px; }
 
 .kv {
   display: grid;
@@ -268,13 +299,13 @@ body.panel-page {
 }
 
 .kv .box {
-  background: linear-gradient(160deg, rgba(58, 132, 255, 0.12), rgba(58, 132, 255, 0.03));
+  background: linear-gradient(160deg, rgba(var(--brand), 0.12), rgba(var(--brand), 0.03));
   border-radius: 12px;
   padding: 10px 12px;
 }
 
 .kv .box .v { font-size: 15px; font-weight: 700; margin-top: 2px; }
-.kv .box .k { font-size: 11px; color: rgb(var(--ink-2)); }
+.kv .box .k { font-size: 12px; color: rgb(var(--ink-2)); }
 
 /* 外观页顶部陪伴概览：单行四格紧凑排布，占比压到原来约一半 */
 .kv-compact {
@@ -282,7 +313,7 @@ body.panel-page {
   gap: 6px;
 }
 .kv-compact .box { padding: 6px 8px; border-radius: 10px; min-width: 0; }
-.kv-compact .box .k { font-size: 10.5px; white-space: nowrap; }
+.kv-compact .box .k { font-size: 12px; white-space: nowrap; }
 .kv-compact .box .v {
   font-size: 13px;
   margin-top: 1px;
@@ -326,25 +357,25 @@ body.panel-page {
   padding: 8px 14px;
   font: 600 12.5px var(--font);
   cursor: pointer;
-  background: rgba(58, 132, 255, 0.12);
-  color: rgb(var(--brand-2));
+  background: rgba(var(--brand), 0.12);
+  color: rgb(var(--brand-3));
   white-space: nowrap;
 }
 
-.btn:hover { background: rgba(58, 132, 255, 0.2); }
+.btn:hover { background: rgba(var(--brand), 0.2); }
 .btn:disabled { opacity: 0.5; cursor: default; }
 
 .btn.primary {
-  background: rgb(var(--brand));
+  background: rgb(var(--brand-2));
   color: #fff;
-  box-shadow: 0 4px 12px rgba(58, 132, 255, 0.35);
+  box-shadow: 0 4px 12px rgba(var(--brand-2), 0.35);
 }
 
-.btn.primary:hover { background: rgb(var(--brand-2)); }
+.btn.primary:hover { background: rgb(var(--brand-3)); }
 
 .btn.ghost { background: rgba(15, 23, 42, 0.06); color: rgb(var(--ink)); }
 
-.btn.danger { background: rgba(235, 76, 76, 0.12); color: #c93b3b; }
+.btn.danger { background: rgba(235, 76, 76, 0.12); color: #b02a2a; }
 
 .input, .select {
   width: 100%;
@@ -360,8 +391,8 @@ body.panel-page {
 }
 
 .input:focus, .select:focus {
-  border-color: rgba(58, 132, 255, 0.65);
-  box-shadow: 0 0 0 3px rgba(58, 132, 255, 0.14);
+  border-color: rgba(var(--brand), 0.65);
+  box-shadow: 0 0 0 3px rgba(var(--brand), 0.14);
 }
 
 .input.left { text-align: left; text-align-last: left; }
@@ -375,7 +406,7 @@ textarea.input {
 }
 
 .hint {
-  font-size: 11px;
+  font-size: 12px;
   color: rgb(var(--ink-2));
   line-height: 1.6;
   margin: 6px 2px 0;
@@ -445,9 +476,9 @@ textarea.input {
   display: inline-block;
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(58, 132, 255, 0.12);
-  color: rgb(var(--brand-2));
-  font-size: 10.5px;
+  background: rgba(var(--brand), 0.12);
+  color: rgb(var(--brand-3));
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -478,7 +509,7 @@ textarea.input {
   /* 触屏拖动排序时不要触发页面滚动 */
   touch-action: none;
 }
-.list-item .grip:active { cursor: grabbing; background: rgba(58, 132, 255, 0.12); }
+.list-item .grip:active { cursor: grabbing; background: rgba(var(--brand), 0.12); }
 
 .list-item .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -499,7 +530,7 @@ textarea.input {
   touch-action: pan-y;
   background: #fff;
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
 }
@@ -516,7 +547,7 @@ textarea.input {
 }
 
 .drag-hint {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   color: rgb(var(--ink-2));
   margin-left: 6px;
@@ -524,7 +555,7 @@ textarea.input {
 
 .skin-card.active {
   border-color: rgb(var(--brand));
-  box-shadow: 0 0 0 3px rgba(58, 132, 255, 0.14);
+  box-shadow: 0 0 0 3px rgba(var(--brand), 0.14);
 }
 
 .skin-card img {
@@ -542,6 +573,7 @@ textarea.input {
 }
 
 .char-card {
+  position: relative;
   border: 1.5px solid rgba(var(--line), 1);
   border-radius: 12px;
   padding: 8px 8px;
@@ -556,7 +588,7 @@ textarea.input {
 
 .char-card.active {
   border-color: rgb(var(--brand));
-  box-shadow: 0 0 0 3px rgba(58, 132, 255, 0.14);
+  box-shadow: 0 0 0 3px rgba(var(--brand), 0.14);
 }
 
 .char-card img {
@@ -578,7 +610,7 @@ textarea.input {
 }
 
 .char-card .cmeta {
-  font-size: 10.5px;
+  font-size: 12px;
   color: rgb(var(--ink-2));
   margin-top: 3px;
 }
@@ -595,7 +627,7 @@ textarea.input {
 
 .btn.sm {
   padding: 4px 9px;
-  font-size: 11.5px;
+  font-size: 12px;
   border-radius: 8px;
 }
 
@@ -681,7 +713,7 @@ dialog.modal-dialog::backdrop {
 }
 
 .form-field label {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: rgb(var(--ink-2));
 }
@@ -699,7 +731,7 @@ dialog.modal-dialog::backdrop {
   padding: 5px 7px;
   border-radius: 8px;
   background: rgba(241, 245, 252, 0.85);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -710,11 +742,11 @@ dialog.modal-dialog::backdrop {
 }
 
 .file-pill {
-  font-size: 11px;
+  font-size: 12px;
   padding: 3px 8px;
   border-radius: 7px;
-  background: rgba(58, 132, 255, 0.1);
-  color: rgb(var(--brand-2));
+  background: rgba(var(--brand), 0.1);
+  color: rgb(var(--brand-3));
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -761,7 +793,7 @@ body.panel-page .toast { bottom: 54px; }
 
 .footer {
   padding: 8px 16px 10px;
-  font-size: 10.5px;
+  font-size: 12px;
   color: rgb(var(--ink-2));
   display: flex;
   align-items: center;
@@ -807,11 +839,9 @@ body.panel-page .toast { bottom: 54px; }
     padding-right: calc(12px + env(safe-area-inset-right, 0px));
     gap: 8px;
   }
-  /* 头像始终是正圆，不要被小屏样式改成圆角方块 */
-  .header .avatar { width: 34px; height: 34px; border-radius: 50%; }
   .header .title { font-size: 16px; }
   .header-actions { gap: 3px; }
-  .hbtn { padding: 4px 8px; font-size: 11.5px; }
+  .hbtn { padding: 4px 8px; font-size: 12px; }
 
   .nav {
     padding: 4px 6px 6px;
@@ -846,7 +876,7 @@ body.panel-page .toast { bottom: 54px; }
   }
 
   .row .label { font-size: 13.5px; }
-  .row .desc { font-size: 11.5px; }
+  .row .desc { font-size: 12px; }
 
   .input, .select, textarea.input { font-size: 14px; padding: 8px 10px; }
   .proxy-select, .proxy-input { width: 100%; }
@@ -857,7 +887,7 @@ body.panel-page .toast { bottom: 54px; }
 
   .list-item { flex-wrap: wrap; }
   .btn { padding: 7px 12px; }
-  .skin-card { padding: 8px 4px; font-size: 11px; }
+  .skin-card { padding: 8px 4px; font-size: 12px; }
   .skin-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .skin-card img { width: 48px; height: 48px; }
 }
@@ -915,7 +945,7 @@ dialog.modal-dialog.help-dialog .modal-body {
   margin: 0 0 6px;
   font-size: 13px;
   font-weight: 700;
-  color: rgb(var(--accent, 58, 132, 255));
+  color: rgb(var(--accent, var(--brand-2)));
 }
 .help-list {
   margin: 0;
@@ -931,4 +961,32 @@ dialog.modal-dialog.help-dialog .modal-body {
   word-break: break-word;
   overflow-wrap: anywhere;
   color: inherit;
+}
+
+
+/* ---------- F2 触摸热区：粗指针（安卓/触屏）下可点目标 ≥44px，桌面不放大 ---------- */
+@media (pointer: coarse) {
+  .nav button { min-height: 44px; }
+  .hbtn { min-height: 44px; padding: 8px 12px; }
+  .icon-btn { width: 44px; height: 44px; }
+  .btn { min-height: 44px; padding: 10px 14px; }
+  .btn.sm { min-height: 44px; padding: 10px 12px; }
+  .seg button { min-height: 44px; padding: 10px 14px; }
+  .input, .select { min-height: 44px; }
+  .slider-row input[type="range"] { height: 44px; }
+  .binding-opt { min-height: 44px; }
+  input[type="checkbox"] { width: 22px; height: 22px; accent-color: rgb(var(--brand-2)); }
+  .list-item .grip {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  /* 开关视觉保持 38×22，伪元素把热区外扩到 44×44 */
+  .switch::before {
+    content: "";
+    position: absolute;
+    inset: -11px -3px;
+  }
 }

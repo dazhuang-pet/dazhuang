@@ -3,12 +3,14 @@ import { bridge } from '../bridge.js';
 import { loadConfig, serializeConfig, getActiveCharState, setActiveCharState, todayStr, DEFAULT_SKIN, SCALE_MIN, SCALE_MAX, SIZE_MIN, SIZE_MAX, DEFAULT_SIZE, effectiveScaleBoundsForMetrics, resolveCharEffectiveMetrics } from '../config.js';
 import { BUILTIN_DAZHUANG, isTriggerAction } from '../character.js';
 import { canvas, engine, registry, INST, LABEL, IS_MAIN, HOVER_DELAY, HOVER_KEEP, CLIP_EXPIRE, MUSIC_START, MUSIC_STOP, NOTE_GAP, AUDIO_LOST, S, wall, now, clamp, enqueuePanelCmd, pushWindowRect, log , CLAMP_FRAC, HOLD_DUR, HOLD_RING_LEN, RING_DELAY, sleep, isRectBusy } from './state.js';
-import { fallbackMonitor, updateLayoutMeta, monitorAt, currentScale, hasMonitorOverlap, headLine, footLine, petReachable, defaultSeat, mySlot, recallPet, seatBottomY, applyResizeKeepAnchor, rollDailyStatsIfNeeded } from './geometry.js';
+import { fallbackMonitor, updateLayoutMeta, monitorAt, currentScale, hasMonitorOverlap, headLine, footLine, petReachable, defaultSeat, mySlot, recallPet, seatBottomY, applyResizeKeepAnchor, rollDailyStatsIfNeeded, clampToVisibleMonitors } from './geometry.js';
 import { setHidden, reportInstState, recordInstState, dockPetForPanel, layoutNow, moveWindow, onSeat, applySeat, onHover } from './seat.js';
 import { openRing, closeRing, updateRingCursor, syncDragSpinPad, finishRingDrag } from './ring.js';
 import { exitPeek, maybeSnapEdge, updatePeek, onFolderNew, onSummon, updateCollide, onPointerDown, onPointerMove, pollDragCursor, onPointerUp, abortDrag, cancelHold, watchViewport, updatePhysics } from './physics.js';
 import { onKey, onVolume, onAudio, stopMusic, onClip, endRemind, updateThrowMirror, throwGuardActive, updateRemind } from './reactions.js';
+import { updateInteract, interactHeadPress, interactHoverMove } from './interact.js';
 import { applyReminderOps } from '../shared/save_merge.js';
+import { pickDistinct } from '../shared/inst_dedup.js';
 
 engine._onDragSpinPadSync = () => syncDragSpinPad(true);
 // 桌面端常驻拖拽旋转留白：抓起/松手不再动态扩缩 Win32 窗口和偏移画布原点，
@@ -57,10 +59,20 @@ export async function boot() {
       ? S.charSpec.variants : [{ id: initCs.variant }];
     const actionIds = S.charSpec.actions.map(a => a.id);
     const loop = initCs.loop.length ? initCs.loop : [initCs.action];
-    const nextVariant = variants.some(v => v.id === saved.variant)
-      ? saved.variant : variants[Math.floor(Math.random() * variants.length)].id;
-    const nextAction = (saved.action && actionIds.includes(saved.action))
-      ? saved.action : loop[Math.floor(Math.random() * loop.length)];
+    // 去重：避开主宠当前皮肤/动作与 cfg.inst 里其他额外大壮的存档，池子不够才允许重复
+    const takenVariants = new Set([initCs.variant]);
+    const takenActions = new Set([initCs.action]);
+    for (const [k, v] of Object.entries(S.cfg.inst || {})) {
+      if (String(k) === String(INST) || !v) continue;
+      if (v.variant) takenVariants.add(v.variant);
+      if (v.action) takenActions.add(v.action);
+    }
+    const instSeed = Number(INST) || 2;
+    const nextVariant = pickDistinct(variants.map(v => v.id), takenVariants,
+      variants.some(v => v.id === saved.variant) ? saved.variant : '', instSeed);
+    const loopPool = loop.filter(a => actionIds.includes(a));
+    const nextAction = pickDistinct(loopPool.length ? loopPool : actionIds, takenActions,
+      (saved.action && actionIds.includes(saved.action)) ? saved.action : '', instSeed + 1);
     const k = 0.9 + Math.random() * 0.2;
     const nextScale = Number.isFinite(saved.scale)
       ? clamp(saved.scale, Math.max(SCALE_MIN, engine.minScale || SCALE_MIN), Math.min(SCALE_MAX, engine.maxScale || SCALE_MAX)) : Math.round(initCs.scale * k * 1000) / 1000;
@@ -117,6 +129,19 @@ export async function boot() {
       { x: pm.work_x, y: pm.work_y, w: pm.work_w, h: pm.work_h },
       layout, S.coordScale
     );
+  }
+
+  // 启动恢复先钳回工作区：上次坐在任务栏上（锚点贴工作区底边）时，
+  // 若任务栏高度/分辨率/DPI 变了或保存坐标已沉到任务栏下方，旧实现只查
+  // 「还看不看得见」不钳制，重启后就一直陷在任务栏下面。钳制后锚点
+  // 至多贴底边，坐姿不下沉；坐标同步回配置，下次保存即为修正值。
+  {
+    const [cx, cy] = clampToVisibleMonitors(S.x, S.y, layout);
+    if (cx !== S.x || cy !== S.y) {
+      log('boot: clamp into work area ' + S.x + ',' + S.y + ' -> ' + cx + ',' + cy);
+      S.x = cx; S.y = cy;
+      if (IS_MAIN) { S.cfg.pet.x = cx; S.cfg.pet.y = cy; S.dirty = true; }
+    }
   }
 
   // 上次退出时停在看不见的地方（贴边偷看位置、换了分辨率、拔掉第二块屏…）：
@@ -524,6 +549,16 @@ export async function applyConfig(cfg, initial) {
     else if (snapEdgeChanged && snapEdgeOn && !S.peek && !S.dragging && !S.phys && !firstLoad) maybeSnapEdge(true);
   }
 
+  // 改设置（大小/锚点/吸附等）后立即按边界钳制当前位置，不等重启/拖拽
+  if (!firstLoad && S.ready && bridge.isDesktop() && !S.dragging && !S.phys
+    && !S.peek && !S.show && !S.ring && !S.slide) {
+    const [cx, cy] = clampToVisibleMonitors(S.x, S.y, layoutNow());
+    if (cx !== S.x || cy !== S.y) {
+      moveWindow(cx, cy);
+      if (IS_MAIN) { S.cfg.pet.x = S.x; S.cfg.pet.y = S.y; S.dirty = true; }
+    }
+  }
+
   if (S.fullscreen && pet.pin_topmost && S.autoHidden) {
     S.autoHidden = false;
     setHidden(false);
@@ -569,6 +604,7 @@ export function bindEvents() {
   canvas.addEventListener('pointermove', ptrMove);
   document.addEventListener('mousemove', e => {
     if (S.dragging) mouseMove(e);
+    else interactHoverMove(e); // 桌面悬停摸头
   }, true);
   canvas.addEventListener('pointerup', ptrUp);
   document.addEventListener('mouseup', e => {
@@ -612,7 +648,7 @@ export function bindEvents() {
   window.addEventListener('blur', onDragInterrupt);
   document.addEventListener('visibilitychange', () => { if (document.hidden) abortDrag(); });
   const openSettingsFromRightClick = () => {
-    if (!IS_MAIN) return;
+    // 多只大壮：点任意一只右键都能出菜单（面板为全局设置）
     if (!S.cfg || !S.cfg.pet.right_click) return;
     const t = now();
     if (t - (S.lastRightOpenAt || 0) < 0.25) return;
@@ -636,7 +672,7 @@ export function bindEvents() {
     if (e.button !== 2) return;
     const t = e.target;
     if (t && t.closest && t.closest('#panel-root')) return;
-    if (!IS_MAIN || !S.cfg || !S.cfg.pet.right_click) return;
+    if (!S.cfg || !S.cfg.pet.right_click) return;
     if (now() - (S.rightDownAt || 0) > 1.5) return;
     S.rightDownAt = 0;
     setTimeout(() => {
@@ -792,6 +828,77 @@ export function bindEvents() {
 }
 
 
+// ---------- 多只大壮 peer 同步（动作/皮肤去重） ----------
+const MY_INST = IS_MAIN ? 1 : (Number(INST) || 2);
+function emitPeerState() {
+  if (!bridge.isDesktop() || !S.cfg || (S.cfg.pet.instances || 0) <= 0) return;
+  S._peerSent = `${engine.variantId}|${engine.act}`;
+  bridge.emit('panel-cmd', {
+    cmd: 'inst-peer', inst: MY_INST,
+    variant: engine.variantId, action: engine.act,
+  }).catch(() => {});
+}
+function peerTaken() {
+  const variants = new Set();
+  const actions = new Set();
+  const t = now();
+  for (const [k, v] of Object.entries(S.peerStates || {})) {
+    if (Number(k) === MY_INST || !v || t - v.at > 15) continue;
+    if (v.variant) variants.add(v.variant);
+    if (v.action) actions.add(v.action);
+  }
+  return { variants, actions };
+}
+// 优先级：主宠(1) > 额外 2 > 3…；与更高优先级大壮撞皮肤/动作时由本只让开
+function higherPriorityConflict() {
+  const t = now();
+  let variantHit = false;
+  let actionHit = false;
+  for (const [k, v] of Object.entries(S.peerStates || {})) {
+    if (Number(k) >= MY_INST || !v || t - v.at > 15) continue;
+    if (v.variant && v.variant === engine.variantId) variantHit = true;
+    if (v.action && v.action === engine.act) actionHit = true;
+  }
+  return { variantHit, actionHit };
+}
+function updatePeerAvoidance() {
+  const { actions } = peerTaken();
+  engine.avoidActions = actions;
+  if (IS_MAIN || !S.cfg) return;
+  const t = now();
+  if (t - (S._peerYieldAt || 0) < 8) return; // 让开冷却，防来回横跳
+  const { variantHit, actionHit } = higherPriorityConflict();
+  const busy = S.dragging || S.phys || S.slide || S.peek || S.show || S.ring || S.remind || S.reloading;
+  if (busy) return;
+  if (variantHit) {
+    const variants = (S.charSpec.variants && S.charSpec.variants.length)
+      ? S.charSpec.variants.map(v => v.id) : [];
+    const { variants: taken } = peerTaken();
+    const next = pickDistinct(variants, taken, '', MY_INST);
+    if (next && next !== engine.variantId) {
+      S._peerYieldAt = t;
+      setActiveCharState(S.cfg, S.charSpec, { variant: next });
+      S.cfg.pet.skin = next;
+      if (S.instSaved) S.instSaved.variant = next;
+      enqueuePanelCmd(() => applyConfig(S.cfg, false));
+      reportInstState();
+      emitPeerState();
+      return;
+    }
+  }
+  if (actionHit) {
+    const next = engine.pickNext();
+    if (next && next !== engine.act) {
+      S._peerYieldAt = t;
+      // 按序号错开 dwell，避免多只同时让开又撞到一起
+      engine.setAction(next, t, { dwell: 4 + MY_INST * 0.9 });
+      if (S.instSaved) S.instSaved.action = next;
+      reportInstState();
+      emitPeerState();
+    }
+  }
+}
+
 // ---------- 面板命令 ----------
 export async function onPanelCmd(p) {
   if (!p) return;
@@ -816,6 +923,20 @@ export async function onPanelCmd(p) {
   }
   if (p.cmd === 'inst-state-request') {
     if (!IS_MAIN) reportInstState();
+    emitPeerState();
+    return;
+  }
+  if (p.cmd === 'inst-peer') {
+    const n = Number(p.inst);
+    if (Number.isInteger(n) && n >= 1 && n <= 6 && n !== MY_INST) {
+      if (!S.peerStates) S.peerStates = {};
+      S.peerStates[n] = {
+        variant: typeof p.variant === 'string' ? p.variant : '',
+        action: typeof p.action === 'string' ? p.action : '',
+        at: now(),
+      };
+      updatePeerAvoidance();
+    }
     return;
   }
   if (p.cmd === 'recall' || p.cmd === 'show') {
@@ -1248,9 +1369,18 @@ export function tickInner() {
 
   updateRemind(t);
   updateThrowMirror(t);
+  updateInteract(t);
   if (!IS_MAIN && t - (S.instReportAt || 0) > 5) {
     S.instReportAt = t;
     reportInstState();
+  }
+  if (bridge.isDesktop() && S.cfg && (S.cfg.pet.instances || 0) > 0) {
+    const cur = `${engine.variantId}|${engine.act}`;
+    if (cur !== S._peerSent || t - (S._peerAt || 0) > 5) {
+      S._peerAt = t;
+      emitPeerState();
+      updatePeerAvoidance();
+    }
   }
   if (S.holdStartAt) {
     const el = t - S.holdStartAt;
@@ -1260,8 +1390,10 @@ export function tickInner() {
       if (fg) fg.style.strokeDashoffset = String(HOLD_RING_LEN * (1 - p));
     }
     // 按住 0.35 秒且没怎么移动 → 展开圆环快捷菜单（3 秒长按开面板保持不变）
+    // 头部按下优先给按压互动，不展开圆环；身体按下照旧
     if (!S.ring && !S._ringTried && el >= RING_DELAY && !(S.dragGrab && S.dragGrab.moved)
-      && IS_MAIN && bridge.isDesktop() && S.cfg.pet.ring_menu) {
+      && !interactHeadPress()
+      && bridge.isDesktop() && S.cfg.pet.ring_menu) {
       S._ringTried = true;
       bridge.cursorPos().then(cur => {
         if (cur && S.holdStartAt && !S.ring && S.dragging) openRing(cur[0], cur[1]);
@@ -1408,6 +1540,15 @@ async function syncLayoutOnce() {
       if (Math.abs(lx - S.x) > 1 || Math.abs(ly - S.y) > 1) {
         S.x = lx;
         S.y = ly;
+      }
+      // 任务栏高度/分辨率/DPI 变化后锚点可能已沉到工作区底边以下：
+      // 轮询发现就钳回（坐任务栏时锚点贴底边，不会被误推）
+      if (bridge.isDesktop()) {
+        const [cx, cy] = clampToVisibleMonitors(S.x, S.y, layoutNow());
+        if (cx !== S.x || cy !== S.y) {
+          moveWindow(cx, cy);
+          if (IS_MAIN) { S.cfg.pet.x = S.x; S.cfg.pet.y = S.y; S.dirty = true; }
+        }
       }
     }
   } catch (e) { /* ignore */ }

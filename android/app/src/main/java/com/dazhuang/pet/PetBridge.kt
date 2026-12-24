@@ -178,6 +178,10 @@ class PetBridge(
         CharacterStore.saveCharacterManifest(appCtx, charId, manifestJson)
 
     @JavascriptInterface
+    fun saveCharacterAsset(charId: String, relPath: String, base64: String): String =
+        CharacterStore.saveCharacterAsset(appCtx, charId, relPath, base64)
+
+    @JavascriptInterface
     fun deleteCharacterAction(charId: String, actionId: String): String =
         CharacterStore.deleteCharacterAction(appCtx, charId, actionId)
 

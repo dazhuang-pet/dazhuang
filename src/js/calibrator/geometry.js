@@ -1,7 +1,7 @@
 // 角色助手：OBB 旋转框几何计算、命中测试与微动/眼眶覆盖层绘制
 import { EYE_FIXED, EYE_FIXED_BY_SKIN, MICRO_MOTION, MICRO_MOTION_BY_SKIN } from '../config.js';
 import { normDeg } from '../shared/math.js';
-import { MICRO_MODE_LABELS, drawMicroFxRegion, isMicroOverlayFxMode, isMicroScratchMode, isMicroTriggeredFxMode } from '../shared/micro_fx.js';
+import { MICRO_DEFORM_MODES, MICRO_MODE_LABELS, drawMicroFxRegion, isMicroOverlayFxMode, isMicroScratchMode, isMicroTriggeredFxMode } from '../shared/micro_fx.js';
 import { MAX_EYE_GROUPS, eyeBoxGroup, resolveBlinkGroupTiming } from '../eyes.js';
 import { CS, clamp, isBuiltinDazhuang, isFirstVariant, isLegacySharedEdit, legacySharedApplies, variantOverride , $ } from './state.js';
 import { markDirtyAndScheduleAutoSave, updateExportBox } from './history.js';
@@ -468,7 +468,27 @@ export function syncMicroInputs() {
   const regs = microRegionsOf(mm);
   const selReg = (CS.selectedBox && CS.selectedBox.kind === 'micro' && regs[CS.selectedBox.index || 0]) || regs[0] || mm;
   $('chkMicroOn').checked = mm.enabled !== false && regs.length > 0 ? selReg.enabled !== false : !!mm.enabled;
-  $('microMode').value = selReg.mode || 'sway';
+  // 微动/特效分组呈现：选中选区属于哪组，下拉就只露哪组（微动前四项 / 其余特效）
+  const _grp = MICRO_DEFORM_MODES.includes(selReg.mode || 'sway') ? 'micro' : 'fx';
+  if ((CS.editMode === 'micro' || CS.editMode === 'fx') && CS.selectedBox && CS.selectedBox.kind === 'micro') {
+    CS.editMode = _grp;
+    for (const [id, mode] of [['modeMicro','micro'],['modeFx','fx']]) {
+      const b = $(id);
+      if (b) { b.classList.toggle('active', _grp === mode); b.setAttribute('aria-selected', _grp === mode ? 'true' : 'false'); }
+    }
+    const sel = $('microMode');
+    if (sel) for (const opt of sel.options) {
+      const inGroup = _grp === 'fx' ? !MICRO_DEFORM_MODES.includes(opt.value) : MICRO_DEFORM_MODES.includes(opt.value);
+      opt.hidden = !inGroup; opt.disabled = !inGroup;
+    }
+    const lbl = $('microOnLabel'); if (lbl) lbl.textContent = _grp === 'fx' ? '特效' : '微动';
+    const clr = $('btnClearMicro'); if (clr) clr.textContent = _grp === 'fx' ? '清除特效' : '清除微动';
+  }
+  // 未选中选区时不把下拉拽回另一组：保持当前页签分组的默认项
+  const _curGrp = CS.editMode === 'fx' ? 'fx' : 'micro';
+  const _selMode = selReg.mode || 'sway';
+  $('microMode').value = (CS.selectedBox && CS.selectedBox.kind === 'micro') || _grp === _curGrp
+    ? _selMode : (_curGrp === 'fx' ? 'scratch' : 'sway');
   $('microAmp').value = Number.isFinite(selReg.amp) ? selReg.amp : 6;
   $('microPeriod').value = Number.isFinite(selReg.period) ? selReg.period : 3;
   if ($('chkMicroAlwaysOn')) {

@@ -5,8 +5,8 @@ import { clamp } from './math.js';
 import { FONT_STACK, NOTE_COLORS, NOTE_GLYPHS } from '../engine/constants.js';
 
 export const MICRO_DEFORM_MODES = ['sway', 'nod', 'rotate', 'breath'];
-export const MICRO_OVERLAY_FX_MODES = ['zzz', 'dizzy', 'typingBubbles', 'notes', 'dust', 'board'];
-export const MICRO_TRIGGERED_FX_MODES = ['dizzy', 'typingBubbles', 'notes', 'dust', 'board'];
+export const MICRO_OVERLAY_FX_MODES = ['zzz', 'dizzy', 'typingBubbles', 'notes', 'dust', 'board', 'hearts', 'sweat'];
+export const MICRO_TRIGGERED_FX_MODES = ['dizzy', 'typingBubbles', 'notes', 'dust', 'board', 'hearts', 'sweat'];
 export const MICRO_FX_MODES = [...MICRO_OVERLAY_FX_MODES, 'scratch'];
 export const ALL_MICRO_MODES = [...MICRO_DEFORM_MODES, ...MICRO_FX_MODES];
 
@@ -22,6 +22,8 @@ export const MICRO_MODE_LABELS = {
   dust: '落地灰尘',
   board: '提醒牌',
   scratch: '挠头',
+  hearts: '冒爱心',
+  sweat: '点击出汗',
 };
 
 export function isMicroFxMode(mode) {
@@ -206,6 +208,41 @@ export function drawMicroFxRegion(ctx, reg, rect, now, opts = {}) {
       const rr = Math.max(2, (0.35 + 0.55 * t) * maxR);
       ctx.beginPath();
       ctx.ellipse(dx, dy, rr, rr, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (mode === 'hearts') {
+    const base = Math.max(6, Math.min(w, h) * 0.22 * ampMul);
+    for (let i = 0; i < 5; i++) {
+      const p = (((now / period) + i / 5) % 1 + 1) % 1;
+      const hx = x + w * (0.2 + 0.6 * ((i * 37 % 10) / 10)) + Math.sin(p * 6 + i) * w * 0.05;
+      const hy = y + h * (0.9 - 0.75 * p);
+      const r = base * (0.7 + 0.5 * p);
+      ctx.globalAlpha = clamp((p < 0.15 ? p / 0.15 : 1 - (p - 0.15) / 0.85) * 0.95, 0, 1);
+      ctx.fillStyle = 'rgb(244,114,182)';
+      ctx.beginPath();
+      ctx.ellipse(hx - r * 0.45, hy - r * 0.35, r * 0.55, r * 0.55, 0, 0, Math.PI * 2);
+      ctx.ellipse(hx + r * 0.45, hy - r * 0.35, r * 0.55, r * 0.55, 0, 0, Math.PI * 2);
+      ctx.moveTo(hx - r * 0.95, hy - r * 0.1);
+      ctx.lineTo(hx + r * 0.95, hy - r * 0.1);
+      ctx.lineTo(hx, hy + r * 1.0);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (mode === 'sweat') {
+    const base = Math.max(5, Math.min(w, h) * 0.16 * ampMul);
+    for (let i = 0; i < 6; i++) {
+      const p = (((now / period) + i / 6) % 1 + 1) % 1;
+      const sx = x + w * (0.12 + 0.76 * ((i * 29 % 10) / 10));
+      const sy = y + h * (0.1 + 0.75 * p);
+      const r = base * (0.7 + 0.4 * p);
+      ctx.globalAlpha = clamp((p < 0.12 ? p / 0.12 : 1 - (p - 0.12) / 0.88) * 0.92, 0, 1);
+      ctx.fillStyle = 'rgb(125,211,252)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, r * 0.75, r * 1.05, 0, 0, Math.PI * 2);
+      ctx.moveTo(sx - r * 0.55, sy - r * 0.55);
+      ctx.lineTo(sx + r * 0.55, sy - r * 0.55);
+      ctx.lineTo(sx, sy - r * 1.6);
+      ctx.closePath();
       ctx.fill();
     }
   } else if (mode === 'board') {

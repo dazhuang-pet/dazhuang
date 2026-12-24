@@ -1,5 +1,6 @@
 // 多显示器坐标计算、安全区裁剪、锚点与身体包围盒
 import { todayStr } from '../config.js';
+import { clampPetPosition } from '../shared/bounds.js';
 import { engine, INST, S, pushWindowRect, log , BODY_X0, BODY_X1, CLAMP_FRAC } from './state.js';
 import { layoutNow, moveWindow } from './seat.js';
 import { clearPhysicsState } from './main.js';
@@ -141,34 +142,28 @@ export function petReachable(x, y, lay, frac) {
 
 export function clampToVisibleMonitors(x, y, logLay) {
   const lay = logLay || layoutNow();
-  // 纵向约束按「锚点线」而不是脚底：坐任务栏/窗口顶的正常形态就是锚点贴边、
-  // 双腿垂到工作区外。旧实现强制脚底不低于工作区底边，把人整体上推一截，
-  // 屁股悬空不说，拖拽时锚点根本够不到任务栏上沿，任务栏磁吸永不触发。
-  // 目标显示器按本体水平中心与锚点位置选（展开 spinPad 或上下叠屏时不误选邻屏）。
+  // 纵向硬边界按「锚点线」：锚点不得低于工作区底边（任务栏上沿），
+  // 坐任务栏的正常形态就是锚点贴边、双腿垂到工作区外。
+  // 目标显示器按锚点位置选（展开 spinPad 或上下叠屏时不误选邻屏），
+  // 偏移按目标屏自己的 scale 换算，跨 DPI 拖拽不漂移。
+  const mons = S.monitors && S.monitors.length ? S.monitors : [fallbackMonitor()];
   const s0 = S.coordScale || 1;
   const padL = lay.padL || 0;
   const baseW = lay.baseW || lay.W;
-  const anchorXOff = Number.isFinite(lay.anchorX) ? lay.anchorX : (padL + baseW * 0.5);
-  const m = monitorAt(x + anchorXOff * s0, y + seatAnchorY(lay, s0));
-  const s = m.scale || s0;
-  const a = bodyRect(x, y, lay, s);
-  const anchor = y + seatAnchorY(lay, s);
-  const workBottom = m.work_y + m.work_h;
-  let dy = 0;
-  if (anchor > workBottom) dy = workBottom - anchor;
-  // 头顶不能出工作区顶；与锚点约束冲突时（人物比工作区还高）优先保头顶可见可点
-  if (a.y0 + dy < m.work_y) dy = m.work_y - a.y0;
-  if (petReachable(x, y + dy, lay, CLAMP_FRAC)) {
-    // 横向允许挂出去一点（塞到屏幕边），纵向只做上面的锚点/头顶约束
-    return [Math.round(x), Math.round(y + dy)];
-  }
-  const need = visibleNeed(lay, CLAMP_FRAC, s);
-  let dx = 0;
-  const xMin = m.work_x + need.w;              // 本体右沿至少推到这里
-  const xMax = m.work_x + m.work_w - need.w;   // 本体左沿至少留在这里
-  if (a.x1 < xMin) dx = xMin - a.x1;
-  else if (a.x0 > xMax) dx = xMax - a.x0;
-  return [Math.round(x + dx), Math.round(y + dy)];
+  const off = mon => {
+    const s = (mon && mon.scale) || s0;
+    const need = visibleNeed(lay, CLAMP_FRAC, s);
+    return {
+      anchorX: (Number.isFinite(lay.anchorX) ? lay.anchorX : (padL + baseW * 0.5)) * s,
+      anchorY: seatAnchorY(lay, s),
+      headY: headLine(lay, s),
+      bodyL: padL * s + baseW * BODY_X0 * s,
+      bodyR: padL * s + baseW * BODY_X1 * s,
+      needW: need.w
+    };
+  };
+  const [nx, ny] = clampPetPosition(x, y, mons, off);
+  return [nx, ny];
 }
 
 // 主屏右下角的默认座位：「把人叫回来」和失位兜底都落到这里。

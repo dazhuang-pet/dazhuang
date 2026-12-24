@@ -584,7 +584,23 @@ export const bridge = {
     return null;
   },
 
+  async setPanelTitle(title) {
+    if (hasTauri) return await TAURI.core.invoke('set_panel_title', { title: String(title || '') });
+  },
+
   async saveCharacterAsset(charId, relPath, bytes, emitEvent = true) {
+    if (hasAndroid && window.PetBridge && window.PetBridge.saveCharacterAsset) {
+      const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      let bin = '';
+      const CHUNK = 0x8000;
+      for (let i = 0; i < buf.length; i += CHUNK) {
+        bin += String.fromCharCode.apply(null, buf.subarray(i, i + CHUNK));
+      }
+      const res = JSON.parse(window.PetBridge.saveCharacterAsset(
+        String(charId || ''), String(relPath || ''), btoa(bin)) || '{}');
+      if (res && res.__error) throw new Error(res.__error);
+      return res;
+    }
     if (hasTauri) {
       const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
       return await TAURI.core.invoke('save_character_asset', buf, {

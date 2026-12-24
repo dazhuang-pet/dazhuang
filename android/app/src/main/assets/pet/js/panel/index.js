@@ -12,6 +12,7 @@ import { renderRemind } from './page_remind.js';
 import { renderRing } from './page_ring.js';
 import { renderSetup } from './page_setup.js';
 import { renderHelp, openHelpModal } from './page_help.js';
+import { renderInteract } from './page_interact.js';
 
 registerHelpOpener(openHelpModal);
 registerPageRenderers({
@@ -22,6 +23,7 @@ registerPageRenderers({
   ring: renderRing,
   setup: renderSetup,
   help: renderHelp,
+  interact: renderInteract,
 });
 
 export async function initPanel(container, opts = {}) {
@@ -34,7 +36,7 @@ export async function initPanel(container, opts = {}) {
   if (!PS.embedded) {
     try {
       const qPage = new URLSearchParams(location.search).get('page');
-      if (qPage && PAGES.some(x => x[0] === qPage)) PS.page = qPage;
+      if (qPage && (PAGES.some(x => x[0] === qPage) || qPage === 'calibrator')) PS.page = qPage;
     } catch (_) { /* 忽略 */ }
   }
   const env = await bridge.init();
@@ -54,7 +56,7 @@ export async function initPanel(container, opts = {}) {
   bridge.on('panel-open', async p => {
     if (PS.embedded) PS.rootEl.hidden = false;
     cancelHotkeyCapture();
-    PS.page = (p && p.page && PAGES.some(x => x[0] === p.page)) ? p.page : 'look';
+    PS.page = (p && p.page && (PAGES.some(x => x[0] === p.page) || p.page === 'calibrator')) ? p.page : 'look';
     const pre = await bridge.takePanelPrefill().catch(() => null);
     if (pre) {
       PS.remindPrefill = pre;

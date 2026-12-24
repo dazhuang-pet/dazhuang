@@ -1,6 +1,6 @@
 // 设置面板：外观、角色与皮肤变体
 import { bridge } from '../bridge.js';
-import { getActiveCharState, setActiveCharState, actionLabelFor, fmtDuration } from '../config.js';
+import { getActiveCharState, setActiveCharState } from '../config.js';
 import { resolveAssetUrls, resolveAvatarUrls } from '../character.js';
 import { PS, esc, openModalDialog, askText, syncActiveChar, reload, toast, saveNow, render, scaleRow, bindScaleRow } from './store.js';
 import { inspectRemoteCharacterUrl, fetchRemoteCharacterPackage, installRemoteCharacterPackage } from '../shared/remote_import.js';
@@ -95,17 +95,7 @@ export function renderLook() {
   const variants = sortBySavedOrder(rawVariants, PS.charState && PS.charState.variant_order, v => v.id);
   return {
     html() {
-      const st = PS.cfg.stat;
       return `
-      <div class="section">
-        <div class="section-title">陪伴概览</div>
-        <div class="kv kv-compact">
-          <div class="box"><div class="k">当前动作</div><div class="v">${esc(actionLabelFor(PS.activeChar, PS.charState.action || PS.activeChar.defaultAction))}</div></div>
-          <div class="box"><div class="k">今日陪伴</div><div class="v">${fmtDuration(st.secs || 0)}</div></div>
-          <div class="box"><div class="k">摸头次数</div><div class="v">${st.touch | 0}</div></div>
-          <div class="box"><div class="k">敲键次数</div><div class="v">${st.keys | 0}</div></div>
-        </div>
-      </div>
       <div class="section">
         <div class="section-title">角色${chars.length > 1 ? '<span class="drag-hint">（可拖动调整顺序）</span>' : ''}</div>
         <div class="char-cards">
@@ -114,7 +104,7 @@ export function renderLook() {
             const avList = resolveAvatarUrls(c, cState.variant);
             const av = avList[0] || '';
             return `
-            <div class="char-card ${c.id === PS.activeChar.id ? 'active' : ''}" data-char="${esc(c.id)}">
+            <div class="char-card ${c.id === PS.activeChar.id ? 'active' : ''}" data-char="${esc(c.id)}" tabindex="0" role="button" aria-pressed="${c.id === PS.activeChar.id}" aria-label="选择角色 ${esc(c.name)}">
               <img src="${esc(av)}" data-fallbacks="${esc(JSON.stringify(avList))}" alt="">
               <div class="cname">${esc(c.name)}</div>
               <div class="cmeta">${c.actions.length} 动作${c.builtin ? '' : ' · 自定义'}</div>
@@ -127,19 +117,19 @@ export function renderLook() {
           <button class="btn" id="btn-imp-zip">导入 ZIP</button>
           <button class="btn" id="btn-imp-url">导入 URL</button>
           <button class="btn" id="btn-new-char">新建角色</button>
-          <button class="btn ghost" id="btn-cal">角色助手</button>
           <button class="btn ghost" id="btn-char-dir">打开目录</button>
           ${!PS.activeChar.builtin ? '<button class="btn" id="btn-rename-char">重命名角色</button><button class="btn danger" id="btn-del-char">删除当前角色</button>' : ''}
         </div>
         <div class="hint">支持标准角色包（含 character.json）或纯 PNG / GIF / WebP 图片文件夹自动识别导入，重名将自动避让。</div>` : (bridge.isAndroid() ? `
         <div class="btn-row" style="margin-top:10px">
           <button class="btn primary" id="btn-imp-zip">导入角色 / 皮肤包 (ZIP)</button>
+          <button class="btn" id="btn-imp-url">导入 URL</button>
           <button class="btn" id="btn-exp-zip">导出当前角色 (ZIP)</button>
           ${!PS.activeChar.builtin ? '<button class="btn" id="btn-rename-char">重命名角色</button><button class="btn danger" id="btn-del-char">删除当前角色</button>' : ''}
           ${PS.activeChar.builtin && PS.activeChar.hasOverride ? '<button class="btn ghost" id="btn-reset-builtin">恢复原装默认</button>' : ''}
         </div>
-        <div class="hint">支持导入电脑端角色助手导出的 <code>.zip</code> / <code>.deskboy</code> 角色与皮肤包，也可导出当前角色包分享或备份。</div>` : '')}
-        ${PS.registry.errors.length ? `<div class="hint" style="color:#c93b3b">部分角色加载失败：${PS.registry.errors.map(e => `${esc(e.id)}(${esc(e.error)})`).join('；')}</div>` : ''}
+        <div class="hint">支持导入电脑端导出的 <code>.zip</code> / <code>.deskboy</code> 角色与皮肤包，或粘贴在线 <code>character.json</code> / ZIP 的 URL 导入（推荐 https://，http 或内网地址会先提醒）；也可导出当前角色包分享或备份。</div>` : '')}
+        ${PS.registry.errors.length ? `<div class="hint" style="color:#b02a2a">部分角色加载失败：${PS.registry.errors.map(e => `${esc(e.id)}(${esc(e.error)})`).join('；')}</div>` : ''}
       </div>
       <div class="section">
         <div class="section-title">大小</div>
@@ -174,7 +164,7 @@ export function renderLook() {
             }
             const thumb = thumbList[0] || '';
             return `
-            <div class="skin-card ${PS.charState.variant === v.id ? 'active' : ''}" data-skin="${esc(v.id)}">
+            <div class="skin-card ${PS.charState.variant === v.id ? 'active' : ''}" data-skin="${esc(v.id)}" tabindex="0" role="button" aria-pressed="${PS.charState.variant === v.id}" aria-label="选择皮肤 ${esc(v.name)}">
               <img src="${esc(thumb)}" data-fallbacks="${esc(JSON.stringify(thumbList))}" alt="">
               ${esc(v.name)}
             </div>`;
@@ -184,6 +174,15 @@ export function renderLook() {
       `;
     },
     bind(scope) {
+      // F1 卡片键盘可达：Enter/Space 等同点击（拖拽排序仍走指针）
+      scope.querySelectorAll('.char-card[data-char], .skin-card[data-skin]').forEach(el => {
+        el.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            el.click();
+          }
+        });
+      });
       const isCharDragging = bindGridReorder(
         scope.querySelector('.char-cards'),
         '.char-card[data-char]',
@@ -224,7 +223,7 @@ export function renderLook() {
       const impDir = scope.querySelector('#btn-imp-dir');
       if (impDir) impDir.addEventListener('click', async () => {
         if (bridge.isAndroid && bridge.isAndroid()) {
-          toast('安卓端仅支持导入 ZIP 角色包', 2800);
+          toast('安卓端不支持导入文件夹，请用 ZIP 或 URL 导入', 2800);
           return;
         }
         try {
@@ -243,10 +242,6 @@ export function renderLook() {
 
       const impUrl = scope.querySelector('#btn-imp-url');
       if (impUrl) impUrl.addEventListener('click', async () => {
-        if (bridge.isAndroid && bridge.isAndroid()) {
-          toast('安卓端仅支持导入 ZIP 角色包', 2800);
-          return;
-        }
         if (impUrl.disabled) return;
         const rawUrl = await askText({
           title: '从在线 URL 导入角色',
@@ -324,10 +319,6 @@ export function renderLook() {
               <label for="new-char-name">角色名称</label>
               <input class="input left" id="new-char-name" placeholder="例如：橘猫摩摩" autofocus>
             </div>
-            <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:2px;cursor:pointer">
-              <input type="checkbox" id="nc-open-cal" checked>
-              <span>创建后立即打开角色助手（自由缩放 / 锚点 / 智能抠图）</span>
-            </label>
             <div class="hint">点击「选择图片并创建」后，请选择至少一张待机图片（支持 PNG / GIF / WebP / JPG，可多选）。</div>`,
           footHtml: `
             <button type="button" class="btn ghost" id="nc-cancel">取消</button>
@@ -336,23 +327,18 @@ export function renderLook() {
             dlg.querySelector('#nc-cancel').addEventListener('click', () => dlg.close('cancel'));
             dlg.querySelector('#nc-ok').addEventListener('click', async () => {
               const name = dlg.querySelector('#new-char-name').value.trim();
-              const openCal = dlg.querySelector('#nc-open-cal').checked;
               if (!name) return toast('请输入角色名称');
               try {
                 const entry = await bridge.createCharacter(name);
                 if (entry) {
                   dlg.close('ok');
                   await switchToImported(entry);
-                  if (openCal) bridge.openCalibrator(entry.id);
                 }
               } catch (err) { toast('创建失败：' + err); }
             });
           }
         });
       });
-
-      const calBtn = scope.querySelector('#btn-cal');
-      if (calBtn) calBtn.addEventListener('click', () => bridge.openCalibrator(PS.activeChar.id));
 
       const dirBtn = scope.querySelector('#btn-char-dir');
       if (dirBtn) dirBtn.addEventListener('click', () => {
@@ -396,11 +382,16 @@ export function renderLook() {
         });
       });
 
-      const delBtn = scope.querySelector('#btn-del-char');
-      if (delBtn) delBtn.addEventListener('click', () => {
+      // 删除角色（桌面/移动共用）：选中自定义/导入角色后才出现「删除当前角色」按钮
+      // （卡片上不放 ✕，内置角色不出现）；二次确认写清不可恢复；正在使用的先切回大壮再删；
+      // bridge 删除成功后才清配置，失败只提示不留半删状态；多只大壮靠
+      // characters-changed 广播同步切回大壮（pet/main 已处理 deleted）
+      const confirmDeleteChar = (delId, delName) => {
+        if (!delId || delId === 'dazhuang') return;
+        const inUse = PS.cfg.pet.character === delId;
         openModalDialog({
           title: '删除角色',
-          bodyHtml: `<p style="margin:0;font-size:13px">确定删除自定义角色「<b>${esc(PS.activeChar.name)}</b>」吗？该角色目录与素材将被永久移除。</p>`,
+          bodyHtml: `<p style="margin:0;font-size:13px">确定删除角色「<b>${esc(delName)}</b>」吗？该角色的目录、素材与配置将被永久移除，<b>不可恢复</b>。${inUse ? '该角色正在使用，将先切回「大壮」再删除。' : ''}</p>`,
           footHtml: `
             <button type="button" class="btn ghost" id="dc-cancel" autofocus>取消</button>
             <button type="button" class="btn danger" id="dc-ok">确认删除</button>`,
@@ -408,24 +399,31 @@ export function renderLook() {
             dlg.querySelector('#dc-cancel').addEventListener('click', () => dlg.close('cancel'));
             dlg.querySelector('#dc-ok').addEventListener('click', async () => {
               try {
-                const delId = PS.activeChar.id;
+                if (inUse) {
+                  PS.cfg.pet.character = 'dazhuang';
+                  syncActiveChar();
+                  await saveNow();
+                }
                 await bridge.deleteCharacter(delId);
-                delete PS.cfg.chars[delId];
+                if (PS.cfg.chars) delete PS.cfg.chars[delId];
                 if (Array.isArray(PS.cfg.pet.char_order)) {
                   PS.cfg.pet.char_order = PS.cfg.pet.char_order.filter(cid => cid !== delId);
                 }
-                PS.cfg.pet.character = 'dazhuang';
                 dlg.close('ok');
                 await PS.registry.refresh();
                 syncActiveChar();
-                saveNow({ deleteCharId: delId });
+                await saveNow({ deleteCharId: delId });
                 await render();
-                toast('已删除角色');
-              } catch (err) { toast('删除失败：' + err); }
+                toast(`已删除角色「${delName}」`);
+              } catch (err) {
+                toast('删除失败：' + (err && err.message ? err.message : err), 3600);
+              }
             });
           }
         });
-      });
+      };
+      const delBtn = scope.querySelector('#btn-del-char');
+      if (delBtn) delBtn.addEventListener('click', () => confirmDeleteChar(PS.activeChar.id, PS.activeChar.name));
 
       const isSkinDragging = bindGridReorder(
         scope.querySelector('.skin-cards'),

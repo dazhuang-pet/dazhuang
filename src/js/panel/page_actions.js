@@ -1,4 +1,4 @@
-// 设置面板：动作管理、编辑弹窗与角色助手入口
+// 设置面板：动作管理与编辑弹窗
 import { bridge } from '../bridge.js';
 import { setActiveCharState, actionLabelFor } from '../config.js';
 import { BINDING_SLOTS, isTriggerAction, resolveAssetUrls, effectiveRefHFromBounds } from '../character.js';
@@ -326,17 +326,11 @@ export function renderCalibrator() {
     html() {
       return `
       <div class="section">
-        <div class="section-title">角色助手</div>
-        <div class="hint" style="margin-bottom:10px">在独立无限画布编辑器中调整锚点、抓点、眨眼/微动选区、替换按皮肤独立的素材并导出角色包。</div>
-        <div class="btn-row">
-          <button class="btn primary" id="btn-launch-calibrator">打开角色助手</button>
-        </div>
+        <div class="section-title">动作</div>
+        <div class="hint" style="margin-bottom:10px">动作的勾选、排序与编辑在「动作」页完成；角色与皮肤的导入导出在「外观」页。</div>
       </div>`;
     },
-    bind(scope) {
-      const btn = scope.querySelector('#btn-launch-calibrator');
-      if (btn) btn.addEventListener('click', () => bridge.openCalibrator(PS.activeChar.id));
-    }
+    bind() {}
   };
 }
 
@@ -493,9 +487,9 @@ export function renderActions() {
         ${bridge.isDesktop() ? `
         <div class="btn-row" style="margin-top:8px">
           ${canEdit ? '<button class="btn primary" id="btn-add-action">+ 添加动作</button>' : ''}
-          <button class="btn" id="btn-open-cal">打开角色助手</button>
+          <button class="btn" id="btn-open-calibrator">角色助手</button>
         </div>` : ''}
-        ${PS.activeChar.builtin ? (bridge.isDesktop() ? '<div class="hint">原装角色动作修改写入本地覆盖清单，在角色助手可恢复原装默认。</div>' : '<div class="hint">删除原装角色动作仅写入本地覆盖，可在「外观」页点击「恢复原装默认」还原。</div>') : ''}
+        ${PS.activeChar.builtin ? '<div class="hint">原装角色动作修改写入本地覆盖清单，可在「外观」页点击「恢复原装默认」还原。</div>' : ''}
       </div>
       <div class="section list" id="act-list">
         ${order.map(k => {
@@ -584,9 +578,10 @@ export function renderActions() {
       });
       const addBtn = scope.querySelector('#btn-add-action');
       if (addBtn) addBtn.addEventListener('click', () => openActionEditorModal(null));
-      const calBtn = scope.querySelector('#btn-open-cal');
-      if (calBtn) calBtn.addEventListener('click', () => bridge.openCalibrator(PS.activeChar.id));
-
+      const calBtn = scope.querySelector('#btn-open-calibrator');
+      if (calBtn) calBtn.addEventListener('click', () => {
+        bridge.openCalibrator(PS.activeChar.id).catch(() => toast('角色助手打开失败'));
+      });
       scope.querySelectorAll('[data-timing-act]').forEach(el => {
         el.addEventListener('click', () => openActionTimingModal(el.dataset.timingAct));
       });

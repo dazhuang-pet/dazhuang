@@ -2,6 +2,9 @@
 import { bridge } from '../bridge.js';
 import { SIGN_PHRASES } from '../engine/constants.js';
 import { PS, esc, fmtDue, defaultTimeValue, toast, saveNow, render } from './store.js';
+import { remindTimeLabel } from '../shared/remind_time.js';
+
+export { remindTimeLabel };
 
 // ---------------- 提醒 ----------------
 export function renderRemind() {
@@ -51,13 +54,17 @@ export function renderRemind() {
       <div class="section">
         <div class="section-title">提醒列表</div>
         <div class="list" id="rem-list">
-          ${list.length ? list.map(r => `
+          ${list.length ? list.map(r => {
+            const t = remindTimeLabel(r.due, r.daily);
+            return `
             <div class="list-item">
               <div class="grow" title="${esc(r.text)}">${esc(r.text)}</div>
               ${r.daily ? '<span class="chip">每日</span>' : ''}
-              <span style="font-size:11px;color:#64748b;white-space:nowrap">${fmtDue(r.due)}</span>
-              <button class="icon-btn" data-del="${r.id}" title="删除">✕</button>
-            </div>`).join('') : '<div class="hint">暂无提醒。到点后大壮会举牌提醒，超时会扔袜子。</div>'}
+              ${t.overdue ? '<span class="chip overdue">已过期</span>' : ''}
+              <span class="rem-time${t.overdue ? ' overdue' : ''}">${fmtDue(t.nextDue)} · ${t.label}</span>
+              <button class="icon-btn" data-del="${r.id}" title="删除" aria-label="删除提醒">✕</button>
+            </div>`;
+          }).join('') : '<div class="hint">暂无提醒。到点后大壮会举牌提醒，超时会扔投掷物品。</div>'}
         </div>
       </div>`;
     },
@@ -154,4 +161,5 @@ export function addReminder(text, due, daily) {
   });
   PS.cfg.reminders.sort((a, b) => a.due - b.due);
 }
+
 

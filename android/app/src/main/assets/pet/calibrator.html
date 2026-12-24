@@ -1089,6 +1089,7 @@
   .pose-ord-btns button { min-width: 20px; padding: 0 3px; font-size: 11px; }
   #editorSubbar #btnToggleSubbar { display: none; }
 
+  .mode-tabs{flex-wrap:nowrap;min-width:0}.mode-tabs button{flex:1 1 auto;min-width:0;padding-left:6px;padding-right:6px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -1195,11 +1196,12 @@
           <button id="btnNextFrame" class="btn-step" title="下一帧">›</button>
           <button id="btnSyncFrames" title="点击后把当前帧的锚点 ax/ay 一次性同步到本动作所有帧（不动显示尺寸）；同步后仍可单帧修改">同步锚点</button>
         </div>
-        <div class="tb-group">
-          <button id="modeAnchor" class="active" title="拖动青色着地锚点（图不动，锚点跟鼠标动）">锚点</button>
-          <button id="modeGrab" title="拖动绿色拎起抓点">抓点</button>
-          <button id="modeEyes" title="在画布上拖出左右眼睛范围（支持超出图片边界）">眼睛</button>
-          <button id="modeMicro" title="在画布上拖出微动区域（支持超出图片边界）">微动</button>
+        <div class="tb-group mode-tabs" role="tablist" aria-label="编辑模式">
+          <button id="modeAnchor" class="active" role="tab" aria-selected="true" title="拖动青色着地锚点（图不动，锚点跟鼠标动）">锚点</button>
+          <button id="modeGrab" role="tab" aria-selected="false" title="拖动绿色拎起抓点">抓点</button>
+          <button id="modeEyes" role="tab" aria-selected="false" title="在画布上拖出左右眼睛范围（支持超出图片边界）">眼睛</button>
+          <button id="modeMicro" role="tab" aria-selected="false" title="在画布上拖出微动区域（左右摆/上下点头/旋转/呼吸，支持超出图片边界）">微动</button>
+          <button id="modeFx" role="tab" aria-selected="false" title="在画布上拖出特效区域（挠头/犯困/星星/气泡/音符/灰尘/提醒牌/冒爱心/点击出汗，支持超出图片边界）">特效</button>
         </div>
         <div class="tb-group">
           <button id="btnReplaceImg" title="替换或变更当前动作当前帧的图片（支持 PNG/WebP/JPG/GIF）">替换图片</button>
@@ -1323,7 +1325,7 @@
     </div>
     <div class="statusbar">
       <span id="hoverInfo">鼠标坐标: -</span>
-      <span>点选锚点/抓点/微动框/眼睛框拖动 · 空格+拖动或中键拖动平移画布 · 滚轮缩放 · Ctrl+Z/Y 后退前进 · 方向键 ±1px (Shift ±5px) · 拖入图片</span>
+      <span>点选锚点/抓点/微动框/特效框/眼睛框拖动 · 空格+拖动或中键拖动平移画布 · 滚轮缩放 · Ctrl+Z/Y 后退前进 · 方向键 ±1px (Shift ±5px) · 拖入图片</span>
     </div>
   </section>
 
@@ -1410,8 +1412,8 @@
             <button id="btnClearEyes" title="清除当前动作的眼睛范围（恢复自动找眼）">清除眼睛</button>
           </div>
           <div class="prop-row span2">
-            <label class="field" title="开关当前选中微动选区（未选中时为第 1 个选区）"><input type="checkbox" id="chkMicroOn"> 微动</label>
-            <select id="microMode" title="微动类型与特效">
+            <label class="field" title="开关当前选中微动选区（未选中时为第 1 个选区）"><input type="checkbox" id="chkMicroOn"> <span id="microOnLabel">微动</span></label>
+            <select id="microMode" title="微动类型（特效页签下为特效类型）">
               <option value="sway">左右摆</option>
               <option value="nod">上下点头</option>
               <option value="rotate">旋转</option>
@@ -1423,6 +1425,8 @@
               <option value="notes">音符组</option>
               <option value="dust">落地灰尘</option>
               <option value="board">提醒牌</option>
+              <option value="hearts">冒爱心</option>
+              <option value="sweat">点击出汗</option>
             </select>
             <span class="prop-label">幅度</span><input type="number" id="microAmp" class="num-xs" min="0.5" max="200" step="0.5" value="6">
             <span class="prop-label">周期</span><input type="number" id="microPeriod" class="num-xs" min="0.3" max="30" step="0.1" value="3"><span>s</span>
@@ -1580,7 +1584,7 @@
         • 右上角可随时切换 <b>深色 / 浅色</b> 主题；点击工具栏 <b>视图 ▾</b> 弹出浮动栏调整缩放或切换画布 <b>底图</b>（棋盘格、跟随主题、深灰、纯白、纯黑、品红查边），均不挤压编辑区。<br>
         • 拖动右侧预览窗口与属性参数之间的横向分隔条可自由调节上下高度；点击 <b>抠图</b> 弹出浮动抠图栏，调整容差/羽化后可单帧应用或批量抠图。
       </div>
-      <div class="guide-step"><b>3. 眨眼、微动与保存导出</b><br>
+      <div class="guide-step"><b>3. 眨眼、微动、特效与保存导出</b><br>
         • 添加眨眼选区时每满 2 个自动切换到下一个眼组（适合多角色同框异步眨眼），调整眨眼间隔不会误增微动选区；帧工具栏支持 <b>‹ / ›</b> 快速切换帧，点击 <b>同步锚点</b> 前会弹出确认框防误触。<br>
         • 点击工具栏 <b>保存</b>（或开启自动保存）即可实时落盘并热更新到桌宠；点击 <b>导出 ZIP</b> 可选择是否勾选「全部皮肤」，支持设置默认导出路径。
       </div>

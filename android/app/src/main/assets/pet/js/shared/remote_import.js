@@ -237,10 +237,7 @@ export async function installRemoteCharacterPackage(pkg, { bridge, existingIds =
   if (!bridge || typeof bridge.saveCharacterManifest !== 'function' || typeof bridge.saveCharacterAsset !== 'function') {
     throw new Error('当前平台暂不支持在线直装，请先导出/下载 ZIP 后导入');
   }
-  const hasAssetUpload = bridge.isDesktop ? bridge.isDesktop() : true;
-  if (!hasAssetUpload) {
-    throw new Error('安卓端暂不支持直接抓取在线资源写入本地目录，请使用「导入角色 / 皮肤包 (ZIP)」');
-  }
+  // 桌面走 Tauri save_character_asset，安卓走 PetBridge.saveCharacterAsset（base64 落盘）
 
   const charId = allocateSafeCharId(pkg.manifest.id || 'online_char', existingIds, reservedIds);
   const manifest = JSON.parse(JSON.stringify(pkg.manifest));

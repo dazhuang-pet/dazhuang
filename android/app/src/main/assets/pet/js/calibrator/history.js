@@ -108,6 +108,12 @@ export function buildExportManifest(variantIds = null) {
     return vo;
   });
   raw.bindings = { ...CS.curSpec.bindings };
+  // 互动台词随角色包导出（无台词时不写字段，保持旧包干净）
+  if (CS.curSpec.interactLines && Object.keys(CS.curSpec.interactLines).length) {
+    raw.interactLines = JSON.parse(JSON.stringify(CS.curSpec.interactLines));
+  } else {
+    delete raw.interactLines;
+  }
   raw.actions = CS.curSpec.actions.map(a => {
     const obj = {
       id: a.id,
@@ -651,6 +657,7 @@ export async function restoreHistorySnapshot(snap) {
     CS.curSpec.canvas = preserved.canvas;
     CS.curSpec.variants = preserved.variants;
     CS.curSpec.bindings = preserved.bindings;
+    CS.curSpec.interactLines = preserved.interactLines || {};
     CS.curSpec.actions = preserved.actions;
     CS.curSpec.actionMap = preserved.actionMap;
 

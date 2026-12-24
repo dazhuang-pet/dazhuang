@@ -7,6 +7,7 @@ import {
   DEFAULT_SCALE, DWELL
 } from './config.js';
 import { bridge } from './bridge.js';
+import { normalizeInteractLines } from './shared/interact_logic.js';
 
 export const BINDING_SLOTS = [
   { key: 'default', label: '默认待机', desc: '启动或回退时的基础动作' },
@@ -17,7 +18,12 @@ export const BINDING_SLOTS = [
   { key: 'hover', label: '悬停互动', desc: '鼠标悬停角色 2 秒时切换' },
   { key: 'music', label: '听歌检测', desc: '检测到系统播放声音时切换' },
   { key: 'remindBoard', label: '提醒举牌', desc: '闹钟到期展示提醒牌时切换' },
-  { key: 'remindThrow', label: '超时投掷', desc: '提醒超时未取消时循环投掷道具' }
+  { key: 'remindThrow', label: '超时投掷', desc: '提醒超时未取消时循环投掷道具' },
+  { key: 'poke', label: '戳头互动', desc: '单击/轻戳头部时切换' },
+  { key: 'pet', label: '摸头互动', desc: '在头部往复抚摸时切换' },
+  { key: 'press', label: '按压头部', desc: '长按头部不动时切换' },
+  { key: 'angry', label: '连戳警告', desc: '短时间连续戳头达到警告次数时切换' },
+  { key: 'cry', label: '连戳哭泣', desc: '继续连戳达到哭泣次数时切换' }
 ];
 
 const FILE_MAP = new Map(FILES);
@@ -266,7 +272,14 @@ function buildBuiltinDazhuangRaw() {
       hover: 'shy',
       music: 'music',
       remindBoard: 'sign',
-      remindThrow: 'sock'
+      remindThrow: 'sock',
+      // 头部互动第一版：现有动作顶替表情（发呆=嫌弃 / 害羞=摸头 / 刺眼闭眼=按压抗议
+      // / 挠头委屈=连戳警告 / 委屈抱腿=哭），后续有专属表情帧只换映射
+      poke: 'blank',
+      pet: 'shy',
+      press: 'bored',
+      angry: 'scratch',
+      cry: 'huglegs'
     },
     actions
   };
@@ -453,6 +466,8 @@ export function normalizeManifest(raw, meta = {}) {
     },
     variants,
     bindings,
+    // 角色包自带互动台词（可选）：用户在设置里改过则以用户为准
+    interactLines: normalizeInteractLines(src.interactLines),
     actions,
     actionMap,
     rev: meta.rev || src.rev || 0,

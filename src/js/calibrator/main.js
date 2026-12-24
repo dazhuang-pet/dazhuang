@@ -108,7 +108,7 @@ export async function applyPointClick(px, py, isDown, ev = null) {
   if (!act) return;
 
   // 微动区域 / 眼睛范围：支持拖框新建、选中、平移、8角缩放、顶部旋转手柄
-  if (CS.editMode === 'micro' || CS.editMode === 'eyes') {
+  if (CS.editMode === 'micro' || CS.editMode === 'fx' || CS.editMode === 'eyes') {
     const downSeq = isDown ? ++_pointerDownSeq : _pointerDownSeq;
     const media = await getActionMedia(CS.curSpec, CS.curVariant, act);
     const mf = media[Math.min(CS.curFrameIdx, media.length - 1)];
@@ -380,7 +380,7 @@ $('editCanvas').addEventListener('pointermove', async ev => {
   if (CS.draggingPt && !['eyedropper', 'hole'].includes(CS.editMode)) {
     applyPointClick(x, y, false, ev);
   } else {
-    if (['micro','eyes','anchor','grab'].includes(CS.editMode)) {
+    if (['micro','fx','eyes','anchor','grab'].includes(CS.editMode)) {
       const act = CS.curSpec && CS.curSpec.actionMap.get(CS.curActId);
       const media = act ? await getActionMedia(CS.curSpec, CS.curVariant, act) : [];
       const mf = media[Math.min(CS.curFrameIdx, media.length - 1)];
@@ -503,7 +503,7 @@ export async function finishBoxCreate(drag) {
     return;
   }
   act.userEdited = true;
-  if (drag.mode === 'micro') {
+  if (drag.mode === 'micro' || drag.mode === 'fx') {
     const slot = ensureEditableMicroCfg(act, CS.curFrameIdx);
     if (!slot.regions.length) slot.regions = [];
     if (slot.regions.length >= 16) { setToast('微动选区最多 16 个', true); drawEditor(); return; }
@@ -519,7 +519,7 @@ export async function finishBoxCreate(drag) {
     slot.enabled = true;
     syncMicroCompat(slot);
     CS.selectedBox = { kind: 'micro', index: slot.regions.length - 1 };
-    setToast(`已添加微动选区 ${slot.regions.length}，可继续拖框添加或拖动角点缩放/旋转`);
+    setToast(`已添加${drag.mode === 'fx' ? '特效' : '微动'}选区 ${slot.regions.length}，可继续拖框添加或拖动角点缩放/旋转`);
   } else {
     const list = ensureEditableEyeList(act, CS.curFrameIdx);
     if (list.length >= MAX_EYE_BOXES) {
@@ -1895,6 +1895,19 @@ export function deleteSelectedBox() {
 $('modeAnchor').onclick = () => setEditMode('anchor');
 $('modeGrab').onclick = () => setEditMode('grab');
 $('modeMicro').onclick = () => setEditMode('micro');
+$('modeFx').onclick = () => setEditMode('fx');
+// 页签左右方向键切换（tab 语义）
+for (const _tid of ['modeAnchor','modeGrab','modeEyes','modeMicro','modeFx']) {
+  const _tb = $(_tid);
+  if (_tb) _tb.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
+    const ids = ['modeAnchor','modeGrab','modeEyes','modeMicro','modeFx'];
+    const modes = ['anchor','grab','eyes','micro','fx'];
+    const i = ids.indexOf(_tid);
+    const n = (i + (ev.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length;
+    setEditMode(modes[n]); $(ids[n]).focus(); ev.preventDefault();
+  });
+}
 $('modeEyes').onclick = () => setEditMode('eyes');
 if ($('inBoxAngle')) {
   $('inBoxAngle').addEventListener('input', () => setActiveBoxAngle($('inBoxAngle').value));
@@ -1983,7 +1996,7 @@ $('btnClearMicro').onclick = () => {
   updateExportBox();
   drawEditor();
   markDirtyAndScheduleAutoSave();
-  setToast('已清除微动区域');
+  setToast(CS.editMode === 'fx' ? '已清除特效区域' : '已清除微动区域');
 };
 $('btnClearEyes').onclick = () => {
   const act = CS.curSpec && CS.curSpec.actionMap.get(CS.curActId);

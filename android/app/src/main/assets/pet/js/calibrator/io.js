@@ -219,6 +219,10 @@ export async function applyImportedJson(parsed) {
   for (const [slot, target] of Object.entries(incoming.bindings || {})) {
     if (target && CS.curSpec.actionMap.has(target)) CS.curSpec.bindings[slot] = target;
   }
+  // 导入清单带互动台词时一并套用（导出时随包带走）
+  if (incoming.interactLines && Object.keys(incoming.interactLines).length) {
+    CS.curSpec.interactLines = JSON.parse(JSON.stringify(incoming.interactLines));
+  }
 
   const inById = incoming.actionMap;
   const inByStem = new Map();

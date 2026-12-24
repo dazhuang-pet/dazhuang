@@ -1,13 +1,11 @@
-// 设置面板：系统设置、快捷键、多只大壮与自动更新
+// 设置面板：系统设置、快捷键与自动更新
 import { bridge } from '../bridge.js';
 import { PS, esc, openModalDialog, setUpdateStatus, setUpdateBusy, handleDownloadDone, cancelHotkeyCapture, toast, scheduleSave, normalizeHotkey, save, bindSwitches , switchHtml } from './store.js';
 import { openHelpModal } from './page_help.js';
-import { renderRing } from './page_ring.js';
 
 // ---------------- 设置 ----------------
 export function renderSetup() {
   const mobile = bridge.isAndroid();
-  const ringView = mobile ? null : renderRing();
   return {
     html() {
       const p = PS.cfg.pet;
@@ -19,9 +17,14 @@ export function renderSetup() {
         <div class="grid2">
           <div class="row"><div class="grow"><div class="label">顺序播放</div></div>${switchHtml(!!p.seq, 'seq')}</div>
           <div class="row"><div class="grow"><div class="label">长按面板</div></div>${switchHtml(p.right_click !== 0, 'right_click')}</div>
-          <div class="row"><div class="grow"><div class="label">剪贴板</div></div>${switchHtml(!!p.clip, 'clip')}</div>
-          <div class="row"><div class="grow"><div class="label">听歌检测</div></div>${switchHtml(!!p.music, 'music')}</div>
           <div class="row"><div class="grow"><div class="label">记住位置</div></div>${switchHtml(!!p.remember, 'remember')}</div>
+        </div>
+      </div>
+      <div class="section setting-group">
+        <div class="section-title">交互与显示</div>
+        <div class="grid2">
+          <div class="row"><div class="grow"><div class="label">剪贴板提醒</div></div>${switchHtml(!!p.clip, 'clip')}</div>
+          <div class="row"><div class="grow"><div class="label">听歌检测</div></div>${switchHtml(!!p.music, 'music')}</div>
         </div>
       </div>` : `
       <div class="section setting-group">
@@ -31,20 +34,9 @@ export function renderSetup() {
         <div class="row"><div class="grow"><div class="label">任务栏遮挡保护</div><div class="desc">桌宠与任务栏重叠时始终压在任务栏之上</div></div>${switchHtml(p.taskbar_guard !== 0, 'taskbar_guard')}</div>
         <div class="row"><div class="grow"><div class="label">全屏置顶</div><div class="desc">置于所有应用（含全屏与任务栏）之上，重刷频率加快</div></div>${switchHtml(p.pin_topmost !== 0, 'pin_topmost')}</div>
         <div class="row"><div class="grow"><div class="label">贴边偷看</div><div class="desc">靠近屏幕四边时半露头偷偷眨眼，点击或拖出即恢复</div></div>${switchHtml(!!p.snap_edge, 'snap_edge')}</div>
-        <div class="row"><div class="grow"><div class="label">多只大壮</div><div class="desc">同屏显示的总数量（1 = 仅当前本体，2~6 = 额外放出同伴且带碰撞）</div></div>
-          <div class="seg" id="inst-seg">
-            ${[1, 2, 3, 4, 5, 6].map(n => `<button data-n="${n}" class="${(p.instances | 0) + 1 === n ? 'active' : ''}">${n}</button>`).join('')}
-          </div>
-        </div>
-      </div>
-      <div class="section setting-group">
-        <div class="section-title">陪伴与趣味互动</div>
         <div class="row"><div class="grow"><div class="label">键盘监听</div><div class="desc">敲键盘时切换打字互动（关闭可降低 CPU 占用）</div></div>${switchHtml(p.key_log !== 0, 'key_log')}</div>
         <div class="row"><div class="grow"><div class="label">听歌检测</div><div class="desc">扬声器播放声音时自动戴耳机（仅 Windows）</div></div>${switchHtml(!!p.music, 'music')}</div>
         <div class="row"><div class="grow"><div class="label">剪贴板提醒</div><div class="desc">复制文字后点击角色快速添加提醒</div></div>${switchHtml(!!p.clip, 'clip')}</div>
-        <div class="row"><div class="grow"><div class="label">犯困冒 Z</div><div class="desc">犯困、打盹时头顶飘出 Z 气泡</div></div>${switchHtml(p.zzz !== 0, 'zzz')}</div>
-        <div class="row"><div class="grow"><div class="label">围观新建文件夹</div><div class="desc">桌面新建文件夹时偷偷传送过来围观（支持 OneDrive 重定向桌面）</div></div>${switchHtml(!!p.peek_folder, 'peek_folder')}</div>
-        <div class="row"><div class="grow"><div class="label">桌面右键召唤大壮</div><div class="desc">文件/桌面右键出现「召唤大壮」纸飞机演出（Win11 中位于右键菜单「显示更多选项」内，不删真实文件）</div></div>${switchHtml(!!p.summon_menu, 'summon_menu')}</div>
       </div>
       <div class="section setting-group">
         <div class="section-title">快捷键与截图</div>
@@ -62,7 +54,6 @@ export function renderSetup() {
           <button class="btn primary" id="shot-now" ${p.shot_enabled ? '' : 'disabled'}>立即截图</button>
         </div>
       </div>`}
-      ${ringView ? ringView.html() : ''}
       <div class="section setting-group">
         <div class="section-title">系统与配置</div>
         ${mobile ? '' : `<div class="row"><div class="grow"><div class="label">开机自启</div><div class="desc">登录系统后自动启动桌宠</div></div>${switchHtml(!!p.autostart, 'autostart')}</div>`}
@@ -70,7 +61,7 @@ export function renderSetup() {
           <div class="desc">所有设置、统计与提醒统一保存在单个 <code>pet.ini</code> 中，可直接拷贝迁移。</div></div>
         </div>
         <div class="row"><div class="grow"><div class="label">使用帮助与说明</div>
-          <div class="desc">包含基础互动、动作编排、角色助手、导出/导入与平台说明的完整文档</div></div>
+          <div class="desc">包含基础互动、动作编排、导出/导入与平台说明的完整文档</div></div>
           <button class="btn" id="btn-open-help">查看帮助</button>
         </div>
       </div>
@@ -106,10 +97,6 @@ export function renderSetup() {
       </div>`;
     },
     bind(scope) {
-      const ringEl = scope.querySelector('#ring-section');
-      if (ringEl && ringView) {
-        ringView.bind(ringEl);
-      }
       bindSwitches(scope, (tag, val) => {
         PS.cfg.pet[tag] = val ? 1 : 0;
         if (tag === 'shot_enabled') {
@@ -126,20 +113,9 @@ export function renderSetup() {
           }
         }
         scheduleSave();
-      }, '#ring-section');
+      });
       const helpBtn = scope.querySelector('#btn-open-help');
       if (helpBtn) helpBtn.addEventListener('click', () => openHelpModal());
-      const seg = scope.querySelector('#inst-seg');
-      if (seg) {
-        seg.querySelectorAll('button').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const n = Math.max(1, Number(btn.dataset.n) || 1);
-            PS.cfg.pet.instances = Math.max(0, Math.min(5, n - 1));
-            seg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
-            save();
-          });
-        });
-      }
       const wireUpdateActions = act => {
         if (!act || !PS.updateInfo) return;
         const note = (PS.updateInfo.notes || '').trim();

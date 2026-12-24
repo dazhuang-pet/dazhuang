@@ -7,7 +7,7 @@
     "dev": "tauri dev",
     "build": "tauri build",
     "icons": "tauri icon scripts/icon.png",
-    "test": "node scripts/test_seat_toggle.mjs && node scripts/test_sync_frames.mjs && node scripts/test_look_quick_actions.mjs && node scripts/test_default_size_and_dwell.mjs && node scripts/test_calibrator_action_drag.mjs && node scripts/test_calibrator_mirror.mjs && node scripts/test_seat_preview_anchor.mjs && node scripts/test_grab_point_rotation.mjs && node scripts/test_scale_scope.mjs && node scripts/test_dev51_fixes.mjs && node scripts/test_base3_barefoot_derive.mjs && node scripts/test_save_merge.mjs && node scripts/test_refactor_suite.mjs",
+    "test": "node scripts/test_seat_toggle.mjs && node scripts/test_sync_frames.mjs && node scripts/test_look_quick_actions.mjs && node scripts/test_default_size_and_dwell.mjs && node scripts/test_calibrator_action_drag.mjs && node scripts/test_calibrator_mirror.mjs && node scripts/test_seat_preview_anchor.mjs && node scripts/test_grab_point_rotation.mjs && node scripts/test_scale_scope.mjs && node scripts/test_dev51_fixes.mjs && node scripts/test_base3_barefoot_derive.mjs && node scripts/test_save_merge.mjs && node scripts/test_refactor_suite.mjs && node scripts/test_interact_logic.mjs && node scripts/test_panel_a11y.mjs && node scripts/test_interact4.mjs && node scripts/test_interact5.mjs && node scripts/test_interact6.mjs && node scripts/test_interact7.mjs && node scripts/test_interact8.mjs",
     "lint": "eslint src/js"
   },
   "devDependencies": {
