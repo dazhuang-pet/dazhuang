@@ -14,8 +14,13 @@ let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 const eq = (a, b, m) => { assert.strictEqual(a, b, m); n++; };
 
-const ew = JSON.parse(fs.readFileSync(
-  new URL('./fixtures/ew_character_key_fields.json', import.meta.url), 'utf8'));
+// fixture 是 kaiwen 个人包数据，不进公开仓库；缺失时跳过（本地有则全跑）
+const fixtureUrl = new URL('./fixtures/ew_character_key_fields.json', import.meta.url);
+if (!fs.existsSync(fixtureUrl)) {
+  console.log('skip test_interact18_ew: fixture ew_character_key_fields.json 缺失（个人包数据未入库）');
+  process.exit(0);
+}
+const ew = JSON.parse(fs.readFileSync(fixtureUrl, 'utf8'));
 eq(ew.actions[0].id, '090bc39e', 'ew 第一个表情 id');
 eq(ew.actions[0].label, '睡觉', 'ew 第一个表情是睡觉');
 eq(ew.defaultAction, ew.actions[0].id, 'ew 默认动作即第一个表情');

@@ -14,8 +14,13 @@ const eq = (a, b, m) => { assert.strictEqual(a, b, m); n++; };
 const deep = (a, b, m) => { assert.deepStrictEqual(a, b, m); n++; };
 const clone = v => JSON.parse(JSON.stringify(v));
 
-const ew = JSON.parse(fs.readFileSync(
-  new URL('./fixtures/ew_actions_full.json', import.meta.url), 'utf8'));
+// fixture 是 kaiwen 个人包数据，不进公开仓库；缺失时跳过（本地有则全跑）
+const fixtureUrl = new URL('./fixtures/ew_actions_full.json', import.meta.url);
+if (!fs.existsSync(fixtureUrl)) {
+  console.log('skip test_interact19_action_sync: fixture ew_actions_full.json 缺失（个人包数据未入库）');
+  process.exit(0);
+}
+const ew = JSON.parse(fs.readFileSync(fixtureUrl, 'utf8'));
 const hug = ew.actions.find(a => a.id === 'huglegs');
 eq(hug.frames[0].ax, 214, 'ew huglegs 基础帧 ax');
 eq(hug.skinOverrides.default.ax, 228, 'ew huglegs 角色助手锚点 ax');
