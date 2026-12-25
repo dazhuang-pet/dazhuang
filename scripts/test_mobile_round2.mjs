@@ -86,7 +86,7 @@ ok('裁切桥接原生', bridge.includes('setCropRect(x, y, w, h)') && pbridge.i
   && svc.includes('fun setCropRect(x: Int, y: Int, w: Int, h: Int)'));
 ok('原生根容器+平移', svc.includes('private lateinit var root: FrameLayout')
   && svc.includes('root.addView(web, FrameLayout.LayoutParams(width, height))')
-  && svc.includes('web.translationX = -kotlin.math.round(cropX * d).toFloat()')
+  && svc.includes('desiredTransX = -kotlin.math.round(cropX * d).toFloat()')
   && svc.includes('wm.updateViewLayout(root, params)'));
 ok('几何在主线程同帧应用', svc.includes('private fun applyGeometryOnMain()')
   && svc.includes('val cur = intArrayOf(') && svc.includes('wm.updateViewLayout(root, params)'));

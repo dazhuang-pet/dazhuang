@@ -330,7 +330,7 @@ export const bridge = {
       try {
         const s = JSON.parse(window.PetBridge.getScreen());
         if (s && s.w > 0 && s.h > 0) {
-          return { x: 0, y: 0, w: s.w, h: s.h, scale: 1,
+          return { x: null, y: null, w: s.w, h: s.h, scale: 1,
             work: { x: 0, y: 0, w: s.w, h: s.h },
             monitors: [{ x: 0, y: 0, w: s.w, h: s.h,
               work_x: 0, work_y: 0, work_w: s.w, work_h: s.h,
@@ -338,7 +338,7 @@ export const bridge = {
         }
       } catch (e) { /* 忽略，退回窗口尺寸 */ }
     }
-    return { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight, scale: 1,
+    return { x: null, y: null, w: window.innerWidth, h: window.innerHeight, scale: 1,
       work: { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight },
       monitors: [{ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight,
         work_x: 0, work_y: 0, work_w: window.innerWidth, work_h: window.innerHeight,

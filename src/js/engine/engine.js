@@ -2355,6 +2355,55 @@ export class Engine {
     return this._unionBox;
   }
 
+  /** 当前动作所有帧不透明像素的包围盒（相对画布 CW×CH 的 0~1 比例，含闭眼帧）。
+   *  用于抛飞左右墙可见像素判定（interact.35 电脑修复，共享逻辑） */
+  actionContentBox(actId = this.act) {
+    if (!this.actionFrames || !this.CW || !this.CH) return null;
+    if (this._actionBoxFrames !== this.actionFrames) {
+      this._actionBoxFrames = this.actionFrames;
+      this._actionBoxCache = new Map();
+    }
+    if (this._actionBoxCache.has(actId)) return this._actionBoxCache.get(actId);
+    const frames = this.actionFrames.get(actId) || [];
+    const cols = 64, rows = 76;
+    if (!this._unionSmall) {
+      this._unionSmall = makeCanvas(cols, rows);
+      this._unionSmallCtx = this._unionSmall.getContext('2d', { willReadFrequently: true });
+    }
+    const sx = this._unionSmallCtx;
+    let minC = cols, minR = rows, maxC = -1, maxR = -1;
+    const scan = (cv) => {
+      if (!cv) return;
+      sx.clearRect(0, 0, cols, rows);
+      sx.drawImage(cv, 0, 0, this.CW, this.CH, 0, 0, cols, rows);
+      const d = sx.getImageData(0, 0, cols, rows).data;
+      for (let r = 0; r < rows; r++) {
+        const base = r * cols;
+        for (let c = 0; c < cols; c++) {
+          if (d[(base + c) * 4 + 3] > 24) {
+            if (c < minC) minC = c;
+            if (c > maxC) maxC = c;
+            if (r < minR) minR = r;
+            if (r > maxR) maxR = r;
+          }
+        }
+      }
+    };
+    for (const f of frames) {
+      if (!f) continue;
+      scan(f.canvas);
+      scan(f.closedCanvas);
+    }
+    const box = maxC >= 0 ? {
+      x: minC / cols,
+      y: minR / rows,
+      w: (maxC + 1 - minC) / cols,
+      h: (maxR + 1 - minR) / rows
+    } : null;
+    this._actionBoxCache.set(actId, box);
+    return box;
+  }
+
   hitMask(cols = 144, rows = 216) {
     if (!this._stageRendered) {
       if (this._lastMaskObj) return this._lastMaskObj;

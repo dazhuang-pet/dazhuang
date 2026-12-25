@@ -480,6 +480,8 @@ export const DEFAULTS = {
     inst_collide: 1,
     // 性能模式（默认关）：待机降帧+无变化不重绘，忙碌自动全帧
     perf_mode: 0,
+    // 开发者模式：显示覆盖范围（默认关，红框=窗口/裁切挡点击范围，绿框=可见像素盒）
+    dev_overlay: 0,
     // 网络代理设置（system: 跟随系统代理 / direct: 直连 / custom: 自定义代理）
     proxy_mode: 'system',
     proxy_url: '',
@@ -494,7 +496,7 @@ export const DEFAULTS = {
 
 const BOOL_KEYS = new Set(['follow', 'pin', 'seq', 'clip', 'music', 'remember',
   'sock_black', 'autostart', 'right_click', 'key_log', 'pin_topmost', 'beta_update',
-  'taskbar_guard', 'zzz', 'snap_edge', 'peek_folder', 'ring_menu', 'shot_enabled', 'summon_menu', 'inst_collide', 'perf_mode']);
+  'taskbar_guard', 'zzz', 'snap_edge', 'peek_folder', 'ring_menu', 'shot_enabled', 'summon_menu', 'inst_collide', 'perf_mode', 'dev_overlay']);
 const NUM_KEYS = new Set(['ver', 'x', 'y', 'scale', 'hip', 'music_peak',
   'backlight', 'instances', 'panel_w', 'panel_h', 'panel_x', 'panel_y']);
 const LIST_KEYS = new Set(['loop', 'action_order', 'char_order']);
@@ -1007,6 +1009,7 @@ export function serializeConfig(cfg) {
   push('instances', Math.min(5, Math.max(0, Math.round(Number(p.instances) || 0))));
   push('inst_collide', p.inst_collide !== 0 ? '1' : '0');
   push('perf_mode', p.perf_mode ? '1' : '0');
+  push('dev_overlay', p.dev_overlay ? '1' : '0');
   push('proxy_mode', ['system', 'direct', 'custom'].includes(p.proxy_mode) ? p.proxy_mode : 'system');
   push('proxy_url', p.proxy_url || '');
   lines.push(`interact = ${encodeIniText(JSON.stringify(normalizeInteractConfig(p.interact)))}`);

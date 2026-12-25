@@ -6,8 +6,11 @@ import { updateLayoutMeta, monitorAt, currentScale, headLine, footLine, clampToV
 import { layoutNow, moveWindow } from './seat.js';
 import { closeRing, updateRingCursor, syncDragSpinPad, finishRingDrag } from './ring.js';
 import { openReminderWithClip, endRemind } from './reactions.js';
-import { clearPhysicsState, isInUserLoop, pickUserLoopAction, wakeTick, persist } from './main.js';
+import { clearPhysicsState, isInUserLoop, pickUserLoopAction, wakeTick, persist, updateAndroidCropNow } from './main.js';
 import { instCollideEnabled, collideStep } from '../shared/inst_collide.js';
+import { visibleThrowEdges, resolveThrowWallX } from '../shared/throw_wall.js';
+import { visibleOffsets, stepBilliard } from '../shared/billiard.js';
+import { unionBoxes } from '../shared/android_crop.js';
 import { interactPointerDown, interactPointerMove, interactPointerUp, interactCancel, interactSuppressDrag, interactReleaseSuppressDragIfFar } from './interact.js';
 
 // ---------- 吸附屏幕边缘偷看 ----------
@@ -375,6 +378,7 @@ export function activateDragMotion(t = now(), cursor = null) {
   const dragAct = engine.resolveBinding('drag');
   // 切换拎起姿态关闭交叉淡入，消除待机与旋转挣扎姿态重影导致的左右闪烁
   if (!S.remind && dragAct) engine.setAction(dragAct, t, { dwell: 1e9, dur: 0 });
+  updateAndroidCropNow(); // 拎起动作确定后立刻按并集盒扩窗，不等轮询、不切人物
   // 移动端禁止拖拽旋转外扩：扩窗会让悬浮窗在拖拽中反复改尺寸/位置（实机表现为人物
   // 甩到手指之外、满屏乱跑），与「拖拽全程窗口尺寸不变」的移动端约束冲突
   if (bridge.isDesktop()) syncDragSpinPad(true, cursor ? { cursor } : {});
@@ -723,7 +727,7 @@ export function onPointerUp(e) {
     { x: monUp.work_x, y: monUp.work_y, w: monUp.work_w, h: monUp.work_h }, layUp, s
   );
   // 贴近底边向下拖拽松手：不反向抛飞上天，直接平稳落位
-  const downwardIntoFloor = (S.y >= floorUp - 2) && vy > 0 && vy >= Math.abs(vx) * 0.65;
+  const downwardIntoFloor = !bridge.isAndroid() && (S.y >= floorUp - 2) && vy > 0 && vy >= Math.abs(vx) * 0.65; // 移动端台球滑动：向下甩照常滑到底边反弹
   const willThrow = !!(wasMoved && flyAct && speed > THROW_MIN * s && !downwardIntoFloor);
   // 先切回松手后的目标动作（零淡入），再收起旋转补边与缩窗，彻底杜绝松手瞬间旧抓取图右下角闪现/裁切
   if (willThrow) {
@@ -758,6 +762,7 @@ export function onPointerUp(e) {
     // 贴边偷看模式：松手后靠近屏幕边就贴边偷看；但已磁吸落座的不再抢——
     // 坐在任务栏上时眼睛离屏幕底很近，不加这个守卫每次落座都会变成底边偷看
     if (wasMoved && !snapped) maybeSnapEdge(false);
+    updateAndroidCropNow(); // 松手落定收缩回当前动作绿框
   }
 }
 
@@ -826,6 +831,7 @@ export function abortDrag() {
   S.cfg.pet.y = S.y;
   S.dirty = true;
   if (!abortedSnap && S.cfg.pet.follow) bridge.requestSeat();
+  updateAndroidCropNow();
   log('drag aborted');
 }
 
@@ -924,6 +930,25 @@ export function dragVelocity(releaseT) {
 
 export function startThrow(vx, vy) {
   S.snapHold = null;
+  if (bridge.isAndroid()) {
+    // 移动端台球滑动（interact.40）：无重力直线滑、四边可见边缘反射、摩擦停下。
+    // 速度来自松手滑动速度，总速钳到 THROW_MAX 防穿墙；桌面抛飞保持原样。
+    const t0 = now();
+    const s0 = currentScale();
+    const maxV = THROW_MAX * s0;
+    const sp = Math.hypot(vx, vy);
+    const k = sp > maxV && sp > 0 ? maxV / sp : 1;
+    S.phys = {
+      phase: 'slide', x: S.x, y: S.y,
+      vx: vx * k, vy: vy * k,
+      last: t0, t0, startedAt: t0, touch: t0
+    };
+    engine.phys = true;
+    const flyAct0 = engine.resolveBinding('throwFly');
+    if (flyAct0) engine.setAction(flyAct0, t0, { dwell: 1e9 });
+    updateAndroidCropNow();
+    return;
+  }
   const t = now();
   const s = currentScale();
   const maxV = THROW_MAX * s;
@@ -964,6 +989,31 @@ export function updatePhysics(t) {
 
   const lay = layoutNow();
   const estS = S.coordScale || 1;
+  if (bridge.isAndroid() && p.phase === 'slide') {
+    const mon0 = monitorAt(p.x + lay.W * estS * 0.5, p.y + lay.H * estS * 0.5);
+    const s0 = mon0.scale || 1;
+    S.coordScale = s0;
+    let box = null;
+    try {
+      box = engine.actionContentBox ? engine.actionContentBox() : null;
+      for (const slot of ['throwFly', 'throwLand', 'drag']) {
+        const act = engine.resolveBinding ? engine.resolveBinding(slot) : null;
+        if (act && engine.actionContentBox) box = unionBoxes(box, engine.actionContentBox(act));
+      }
+    } catch (e) { box = null; }
+    const r = stepBilliard({
+      x: p.x, y: p.y, vx: p.vx, vy: p.vy, dt,
+      bounds: { x: mon0.work_x, y: mon0.work_y, w: mon0.work_w, h: mon0.work_h },
+      offsets: visibleOffsets(lay, box, s0),
+      stopSpeed: 28 * s0,
+    });
+    p.x = r.x; p.y = r.y; p.vx = r.vx; p.vy = r.vy;
+    S.x = Math.round(p.x); S.y = Math.round(p.y);
+    pushWindowRect(S.x, S.y, lay.W, lay.H);
+    engine.squashK = 1;
+    if (r.stopped || t - (p.startedAt || p.t0 || t) > 15) finishThrow();
+    return;
+  }
   const mon = monitorAt(p.x + lay.W * estS * 0.5, p.y + seatAnchorY(lay, estS) - 1);
   const s = mon.scale || 1;
   S.coordScale = s;
@@ -991,22 +1041,24 @@ export function updatePhysics(t) {
   const canFallThrough = !!belowMon
     && cxNow >= belowMon.work_x && cxNow <= belowMon.work_x + belowMon.work_w;
 
-  if (pw > mon.work_w) {
-    const cx = p.x + pw * 0.5;
-    if (!hasLeft && cx < mon.work_x) {
-      p.x = mon.work_x - pw * 0.5;
-      p.vx = Math.abs(p.vx) * 0.5;
-    } else if (!hasRight && cx > mon.work_x + mon.work_w) {
-      p.x = mon.work_x + mon.work_w - pw * 0.5;
-      p.vx = -Math.abs(p.vx) * 0.5;
-    }
-  } else if (!hasLeft && p.x < mon.work_x) {
-    p.x = mon.work_x;
-    p.vx = Math.abs(p.vx) * 0.5;
-  } else if (!hasRight && p.x + pw > mon.work_x + mon.work_w) {
-    p.x = mon.work_x + mon.work_w - pw;
-    p.vx = -Math.abs(p.vx) * 0.5;
-  }
+  // 左右墙按可见像素边缘反弹（interact.35）：整窗含透明边+旋转留白，
+  // 用 pw 判定时透明包围盒一碰边就弹、人物离墙还有一截。当前动作盒
+  // 已含 flip/rot/锚点变换；混合过渡用并集盒；无盒回退整窗旧行为。
+  let wallBox = null;
+  try {
+    wallBox = engine.blend && engine.unionContentBox
+      ? engine.unionContentBox()
+      : (engine.actionContentBox ? engine.actionContentBox() : null);
+  } catch (e) { wallBox = null; }
+  const edges = visibleThrowEdges({
+    box: wallBox, padL: lay.padL || 0, baseW: lay.baseW || lay.W, winW: lay.W, scale: s
+  });
+  const wall = resolveThrowWallX({
+    x: p.x, vx: p.vx, left: edges.left, right: edges.right,
+    workX: mon.work_x, workW: mon.work_w, hasLeft, hasRight
+  });
+  p.x = wall.x;
+  p.vx = wall.vx;
 
   // 天花板碰撞（M15）：头顶不出工作区顶（窗口顶可高出 headroom 部分）
   const ceiling = mon.work_y - headLine(lay, s);
@@ -1069,6 +1121,21 @@ export function updatePhysics(t) {
 }
 
 export function finishThrow() {
+  if (bridge.isAndroid()) {
+    // 台球滑动停下：就停在当前位置，不落回底边；恢复日常动作并收缩裁切
+    S.phys = null;
+    engine.phys = false;
+    engine.squashK = 1;
+    S.maskForce = true;
+    engine.setAction(pickUserLoopAction(S.dragPrev), now(), { dwell: 2.5 });
+    S.cfg.pet.x = S.x;
+    S.cfg.pet.y = S.y;
+    S.dirty = true;
+    S.followPausedUntil = now() + 0.35;
+    S.hoverInside = false;
+    updateAndroidCropNow();
+    return;
+  }
   const lay = layoutNow();
   const estS = S.coordScale || 1;
   const mon = monitorAt(S.x + lay.W * estS * 0.5, S.y + seatAnchorY(lay, estS) - 1);

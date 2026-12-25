@@ -26,6 +26,7 @@ export function renderSetup() {
           <div class="row"><div class="grow"><div class="label">剪贴板提醒</div></div>${switchHtml(!!p.clip, 'clip')}</div>
           <div class="row"><div class="grow"><div class="label">听歌检测</div></div>${switchHtml(!!p.music, 'music')}</div>
           <div class="row"><div class="grow"><div class="label">性能模式</div><div class="desc">待机降帧、画面无变化不重绘、常开特效粒子减半，降低 CPU 与发热；待机动画略不如全帧顺滑，拖拽/抛飞/互动/提醒/预览自动恢复全帧</div></div>${switchHtml(!!p.perf_mode, 'perf_mode')}</div>
+          <div class="row"><div class="grow"><div class="label">开发者模式：显示覆盖范围</div><div class="desc">红框/红斜纹=窗口实际覆盖（挡点击）范围，绿框=人物可见像素范围；判断裁切是否正确用，关闭不显示、不影响穿透与拖拽</div></div>${switchHtml(!!p.dev_overlay, 'dev_overlay')}</div>
         </div>
       </div>` : `
       <div class="section setting-group">
@@ -39,6 +40,7 @@ export function renderSetup() {
         <div class="row"><div class="grow"><div class="label">听歌检测</div><div class="desc">扬声器播放声音时自动戴耳机（仅 Windows）</div></div>${switchHtml(!!p.music, 'music')}</div>
         <div class="row"><div class="grow"><div class="label">剪贴板提醒</div><div class="desc">复制文字后点击角色快速添加提醒</div></div>${switchHtml(!!p.clip, 'clip')}</div>
         <div class="row"><div class="grow"><div class="label">性能模式</div><div class="desc">待机降到约 14fps、画面无变化不重绘、微动低频更新、常开特效粒子减半，Surface/核显/打游戏时更省 CPU 与电量；代价是待机动画略不如全帧顺滑，拖拽/抛飞/互动/提醒/预览自动恢复全帧，结束回落</div></div>${switchHtml(!!p.perf_mode, 'perf_mode')}</div>
+        <div class="row"><div class="grow"><div class="label">开发者模式：显示覆盖范围</div><div class="desc">红框/红斜纹=窗口实际覆盖（挡点击）范围，绿框=人物可见像素范围；判断裁切是否正确用，关闭不显示、不影响穿透与拖拽</div></div>${switchHtml(!!p.dev_overlay, 'dev_overlay')}</div>
       </div>
       <div class="section setting-group">
         <div class="section-title">快捷键与截图</div>
