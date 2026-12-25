@@ -215,8 +215,8 @@ test('开关与状态抑制规则', () => {
   assert.ok(!interactAllowed(null, 'poke', { ...base, remind: true }), '提醒期间抑制');
   assert.ok(!interactAllowed(null, 'pet', { ...base, phys: true }), '抛飞期间抑制');
   assert.ok(!interactAllowed(null, 'press', { ...base, hidden: true }), '隐藏抑制');
-  assert.ok(!interactAllowed(null, 'pet', { ...base, panelOpen: true, hover: true }),
-    '面板打开抑制悬停摸头');
+  assert.ok(interactAllowed(null, 'pet', { ...base, panelOpen: true, hover: true }),
+    '面板打开悬停摸头照常冒爱心（interact.28）');
   assert.ok(interactAllowed(null, 'poke', { ...base, panelOpen: true }),
     '面板打开仍可戳悬浮窗试台词');
 });

@@ -8,7 +8,8 @@ import { loadMediaFrames } from '../anim_decoder.js';
 import { buildClosedMap, buildClosedGroupsMap, resolveBlinkGroupTiming } from '../eyes.js';
 import { computeAutoFit } from '../matting.js';
 import { computeFrameLayout, projectFramePoint, projectNormPoint, computeEffectMetrics, resolveFxConfig } from '../shared/frame_layout.js';
-import { drawMicroFxRegion, isMicroOverlayFxMode } from '../shared/micro_fx.js';
+import { drawMicroFxRegion, fxRegionActive, isFxTrigger, isMicroOverlayFxMode } from '../shared/micro_fx.js';
+import { perfParticleCount, perfParticleDensity } from '../shared/perf_mode.js';
 import { avoidPool } from '../shared/inst_dedup.js';
 import { resolveInteractSlot } from '../shared/interact_logic.js';
 
@@ -161,6 +162,10 @@ export class Engine {
     this.keyTimes = [];
     this.sweat = 0;
     this.sweatUntil = 0; // 点击出汗特效的触发截止时刻（noteClickSweat 写入）
+    this.fxEvents = {}; // 特效事件触发截止时刻 {pet/poke/press/warn/cry/body/click/land: until}
+    this.fxState = {}; // 特效状态信号 {typing/music/remind/doze}，pet 主循环同步
+    this.fxSwitches = {}; // 互动页全局特效开关 {particles/fxEmotion/fxAmbient/fxFeedback}，pet 主循环同步
+    this.perfMode = false; // 性能模式（pet 主循环同步）：粒子减半/微动低频，默认关逐值不变
     this.sweatDrops = [];
     this.lastSweatSpawn = 0;
     this._lastFrameNow = 0;
@@ -1524,8 +1529,11 @@ export class Engine {
       const fr = this.actionFrames.get(key) || [];
       const durOv = this.actionDurOverrides && Number(this.actionDurOverrides[key]);
       const cycle = fr.reduce((a, f) => a + Math.max(0.05, (Number.isFinite(durOv) && durOv > 0) ? durOv : (f.dur || meta.frameDur || 0.45)), 0);
-      // 对齐到整轮边界+飞行余量：末轮不播半截就被切走
-      dwell = Math.max(cycle, Math.ceil(Math.max(0.1, dwell - 0.7) / cycle) * cycle) + 0.7;
+      // 对齐到整轮边界+飞行余量：末轮不播半截就被切走（慢投掷余量随 flyDur 放大）
+      const proj = this.getEffectiveProjectile(meta);
+      const fd = Number(proj && proj.flyDur);
+      const margin = Math.max(0.7, (Number.isFinite(fd) && fd > 0 ? fd : 0.5) + 0.2);
+      dwell = Math.max(cycle, Math.ceil(Math.max(0.1, dwell - margin) / cycle) * cycle) + margin;
     }
     if (key === this.act) {
       this.actT0 = now;
@@ -1566,10 +1574,12 @@ export class Engine {
       return !m || m.category !== 'trigger';
     });
     const enabled = this.loopOrder.filter(k => this.hasAction(k) && !this.isInteractionBound(k));
+    // 兜底池（未勾选任何轮换时）不得抽中超时投掷动作：它只能由提醒触发，
+    // 或用户显式勾选进 loopOrder（enabled 池）后参与轮换
+    const fallback = list => list.filter(k => !this.isInteractionBound(k)
+      && this.resolveBinding('remindThrow') !== k);
     const poolAll = enabled.length ? enabled
-      : (nonTrig.filter(k => !this.isInteractionBound(k)).length
-        ? nonTrig.filter(k => !this.isInteractionBound(k))
-        : avail.filter(k => !this.isInteractionBound(k)));
+      : (fallback(nonTrig).length ? fallback(nonTrig) : fallback(avail));
     if (!poolAll.length) return this.act;
     // 多只去重：避开其他大壮当前动作（池子不够时 avoidPool 原样返回，允许重复）
     const pool = avoidPool(poolAll, this.avoidActions);
@@ -1790,6 +1800,7 @@ export class Engine {
     this._pruneTransientFx(now);
     while (this.fx.length >= MAX_FX) this.fx.shift();
     this.fx.push({ kind, x, y, t0: now });
+    if (kind === 'dust') this.noteFxEvent('land', 1.2, now);
     this._dirty = true;
   }
 
@@ -1854,12 +1865,49 @@ export class Engine {
   noteClickSweat(now = nowSec()) {
     this.sweatUntil = now + 1.6;
     this.sweat = 1;
+    this.noteFxEvent('click', 1.6, now);
     this._dirty = true;
+  }
+
+  /** 特效事件触发：记截止时刻，期间对应 trigger 的选区显示；过期自动失效不常驻。 */
+  noteFxEvent(name, dur = 1.8, now = nowSec()) {
+    if (!isFxTrigger(name) || name === 'always') return;
+    this.fxEvents[name] = Math.max(this.fxEvents[name] || 0, now + Math.max(0.1, Number(dur) || 1.8));
+    this._dirty = true;
+  }
+
+  /** 特效触发信号表：事件未过期 + 状态进行中 + legacy 旧信号（老包兼容）。 */
+  _fxTriggerState(now) {
+    const ev = this.fxEvents || {};
+    const st = this.fxState || {};
+    const on = k => now < (Number(ev[k]) || 0);
+    return {
+      pet: on('pet'), poke: on('poke'), press: on('press'), warn: on('warn'),
+      cry: on('cry'), body: on('body'), click: on('click') || now < (Number(this.sweatUntil) || 0),
+      land: on('land'),
+      drag: !!this.dragging,
+      remind: st.remind === true || Boolean(this.board && this.board.text) || this.act === 'sign',
+      doze: st.doze === true,
+      music: st.music === true || (Array.isArray(this.notes) && this.notes.length > 0),
+      typing: st.typing === true || (Array.isArray(this.bubbles) && this.bubbles.length > 0),
+      // legacy
+      zzz: this.zzzEnabled !== false,
+      dizzy: (Number(this.dizzy) > 0.02) || !!this.dragging,
+      bubbles: Array.isArray(this.bubbles) && this.bubbles.length > 0,
+      notes: Array.isArray(this.notes) && this.notes.length > 0,
+      dust: Array.isArray(this.fx) && this.fx.some(f => f && f.kind === 'dust'),
+      board: Boolean((this.board && this.board.text) || this.act === 'sign'),
+      hearts: Array.isArray(this.particles) && this.particles.some(pt => pt && pt.kind === 'heart'),
+      sweat: now < (Number(this.sweatUntil) || 0) || !!this.dragging,
+    };
   }
 
   /** 爱心/泪珠粒子：数量克制（≤14/次、总量 ≤28），寿命到自动清，不常驻。 */
   addParticles(kind, nx = 0.5, ny = 0.3, count = 8, now = nowSec()) {
-    const n = Math.min(14, Math.max(1, Math.round(count) || 8));
+    // 爱心/泪珠粒子与选区同受互动页「爱心 / 泪珠特效」开关管（interact.28 合并）
+    if ((kind === 'heart' || kind === 'tear') && this.fxSwitches
+      && (this.fxSwitches.particles === 0 || this.fxSwitches.particles === false)) return;
+    const n = perfParticleCount(this.perfMode, Math.min(14, Math.max(1, Math.round(count) || 8)));
     for (let i = 0; i < n; i++) {
       this.particles.push({
         kind,
@@ -1872,7 +1920,7 @@ export class Engine {
         life: rand(0.9, 1.3),
       });
     }
-    while (this.particles.length > 28) this.particles.shift();
+    while (this.particles.length > (this.perfMode ? 14 : 28)) this.particles.shift();
     this._dirty = true;
   }
 
@@ -2063,6 +2111,8 @@ export class Engine {
       }
     }
     const st = this.stageCtx;
+    st.globalAlpha = 1; st.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     st.clearRect(0, 0, W, petH);
     let directDragDrawn = false;
 
@@ -2222,31 +2272,29 @@ export class Engine {
       const boardTxt = this.board && this.board.text
         ? this.board.text
         : phrases[Math.floor(Math.max(0, now - (this.actT0 || now)) / SIGN_PHRASE_DUR) % phrases.length];
-      const hasDust = Array.isArray(this.fx) && this.fx.some(f => f && f.kind === 'dust');
-      const hasDizzy = (Number(this.dizzy) > 0.02) || this.dragging;
-      const hasBubbles = Array.isArray(this.bubbles) && this.bubbles.length > 0;
-      const hasNotes = Array.isArray(this.notes) && this.notes.length > 0;
-      const hasBoard = Boolean((this.board && this.board.text) || this.act === 'sign');
+      const fxState = this._fxTriggerState(now);
       for (const r of _mFxRegs) {
-        let active = r.alwaysOn === true;
-        if (!active) {
-          if (r.mode === 'zzz') active = this.zzzEnabled !== false;
-          else if (r.mode === 'dizzy') active = hasDizzy;
-          else if (r.mode === 'typingBubbles') active = hasBubbles;
-          else if (r.mode === 'notes') active = hasNotes;
-          else if (r.mode === 'dust') active = hasDust;
-          else if (r.mode === 'board') active = hasBoard;
-          else if (r.mode === 'hearts') active = Array.isArray(this.particles) && this.particles.some(pt => pt && pt.kind === 'heart');
-          else if (r.mode === 'sweat') active = now < (Number(this.sweatUntil) || 0) || this.dragging;
+        if (!fxRegionActive(r, fxState, this.fxSwitches)) continue;
+        if (r.mode === 'ghost' && this.stage) {
+          // 拖拽残影：stage 半透明偏移副本，限 3 重、按拖拽速度反向拖尾，不新增常驻重绘
+          const vx = clamp(Number(this.dragVelX) || 0, -1600, 1600);
+          const vy = clamp(Number(this.dragVelY) || 0, -1600, 1600);
+          const ampK = clamp((Number(r.amp) > 0 ? Number(r.amp) : 6) / 6, 0.25, 3);
+          ctx.save();
+          for (let i = 3; i >= 1; i--) {
+            ctx.globalAlpha = 0.16 - i * 0.035;
+            ctx.drawImage(this.stage, -vx * 0.018 * i * ampK, headroom - vy * 0.018 * i * ampK);
+          }
+          ctx.restore();
+          continue;
         }
-        if (!active) continue;
         const box = this._mapImageNormBox(this.act, _fxFrameIdx, r.box, true);
         drawMicroFxRegion(ctx, r, {
           x: box[0] * W,
           y: headroom + box[1] * petH,
           w: (box[2] - box[0]) * W,
           h: (box[3] - box[1]) * petH,
-        }, now, { boardText: boardTxt });
+        }, now, { boardText: boardTxt, density: perfParticleDensity(this.perfMode) });
       }
     }
 

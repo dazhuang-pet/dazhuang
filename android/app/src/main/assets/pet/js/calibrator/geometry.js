@@ -1,7 +1,7 @@
 // 角色助手：OBB 旋转框几何计算、命中测试与微动/眼眶覆盖层绘制
 import { EYE_FIXED, EYE_FIXED_BY_SKIN, MICRO_MOTION, MICRO_MOTION_BY_SKIN } from '../config.js';
 import { normDeg } from '../shared/math.js';
-import { ALL_MICRO_MODES, MICRO_DEFORM_MODES, MICRO_MODE_LABELS, drawMicroFxRegion, isMicroOverlayFxMode, isMicroScratchMode, isMicroTriggeredFxMode } from '../shared/micro_fx.js';
+import { ALL_MICRO_MODES, MICRO_DEFORM_MODES, MICRO_MODE_LABELS, defaultFxTrigger, drawMicroFxRegion, isFxTrigger, isMicroFxMode, isMicroOverlayFxMode, isMicroScratchMode, isMicroTriggeredFxMode, resolveFxTrigger } from '../shared/micro_fx.js';
 import { MAX_EYE_GROUPS, eyeBoxGroup, resolveBlinkGroupTiming } from '../eyes.js';
 import { CS, clamp, isBuiltinDazhuang, isFirstVariant, isLegacySharedEdit, legacySharedApplies, variantOverride , $ } from './state.js';
 import { markDirtyAndScheduleAutoSave, updateExportBox } from './history.js';
@@ -88,7 +88,8 @@ export function microRegionsOf(cfg) {
           amp: clampAmp(Number.isFinite(r.amp) ? r.amp : cfg.amp),
           period: clampPeriod(Number.isFinite(r.period) ? r.period : cfg.period),
           angle: Number.isFinite(Number(r.angle)) ? Number(r.angle) : 0, box: r.box.slice() };
-        if (isMicroTriggeredFxMode(mode) && typeof r.alwaysOn === 'boolean') out.alwaysOn = r.alwaysOn;
+        if (isMicroFxMode(mode) && typeof r.alwaysOn === 'boolean') out.alwaysOn = r.alwaysOn;
+        if (isMicroFxMode(mode) && isFxTrigger(r.trigger)) out.trigger = r.trigger;
         return out;
       });
   }
@@ -500,10 +501,16 @@ export function syncMicroInputs() {
   $('microPeriod').value = Number.isFinite(selReg.period) ? selReg.period : 3;
   if ($('chkMicroAlwaysOn')) {
     const modeNow = selReg.mode || 'sway';
-    const isTrig = isMicroTriggeredFxMode(modeNow);
+    const isTrig = isMicroFxMode(modeNow); // 含 zzz/scratch：触发下拉对全部特效开放（旧 triggered 集仅 legacy 信号）
+    void isMicroTriggeredFxMode;
     const lbl = $('chkMicroAlwaysOn').parentElement;
     if (lbl && lbl.style) lbl.style.display = isTrig ? '' : 'none';
-    $('chkMicroAlwaysOn').checked = isTrig ? (selReg.alwaysOn === true) : false;
+    $('chkMicroAlwaysOn').checked = isTrig ? (resolveFxTrigger(selReg) === 'always') : false;
+    if ($('fxTrigger')) {
+      $('fxTrigger').style.display = isTrig ? '' : 'none';
+      if ($('fxTriggerLabel')) $('fxTriggerLabel').style.display = isTrig ? '' : 'none';
+      if (isTrig) $('fxTrigger').value = resolveFxTrigger(selReg);
+    }
   }
   if ($('chkMicroPerFrame')) {
     const isMulti = Array.isArray(act.frames) && act.frames.length > 1;
@@ -550,17 +557,28 @@ export function applyMicroInputs(scope = 'all') {
     const rIdx = (CS.selectedBox && CS.selectedBox.kind === 'micro') ? clamp(CS.selectedBox.index || 0, 0, Math.max(0, slot.regions.length - 1)) : 0;
     const reg = slot.regions[rIdx] || (slot.regions[rIdx] = { box: slot.box || [0.3,0.55,0.7,0.98], angle: 0 });
     reg.enabled = $('chkMicroOn').checked;
+    const prevMode = reg.mode;
     // 未知 mode 选区在下拉里无对应选项、value 为空：改幅度/周期时保留原 mode，不清空
     if (ALL_MICRO_MODES.includes($('microMode').value)) reg.mode = $('microMode').value;
     else if (!reg.mode) reg.mode = 'sway';
+    const modeChanged = prevMode && prevMode !== reg.mode;
     reg.amp = clamp(Number($('microAmp').value) || 6, 0.5, 200);
     reg.period = Math.max(0.3, Math.min(30, Number($('microPeriod').value) || 3));
     if ($('chkMicroAlwaysOn')) {
-      const isTrig = isMicroTriggeredFxMode(reg.mode);
+      const isTrig = isMicroFxMode(reg.mode);
       const lbl = $('chkMicroAlwaysOn').parentElement;
       if (lbl && lbl.style) lbl.style.display = isTrig ? '' : 'none';
-      if (isTrig) reg.alwaysOn = !!$('chkMicroAlwaysOn').checked;
-      else delete reg.alwaysOn;
+      if (isTrig) {
+        // 触发下拉为正本；换特效类型时给新类型合理默认；常开勾选与下拉双向同步
+        if (modeChanged) reg.trigger = defaultFxTrigger(reg.mode);
+        else if ($('fxTrigger') && isFxTrigger($('fxTrigger').value)) reg.trigger = $('fxTrigger').value;
+        else if (!isFxTrigger(reg.trigger)) reg.trigger = resolveFxTrigger(reg);
+        // 常开勾选与下拉不一致只可能来自勾选切换，以勾选为准
+        if (!modeChanged && $('chkMicroAlwaysOn').checked && reg.trigger !== 'always') reg.trigger = 'always';
+        reg.alwaysOn = reg.trigger === 'always';
+        if ($('fxTrigger')) $('fxTrigger').value = reg.trigger;
+        $('chkMicroAlwaysOn').checked = reg.alwaysOn;
+      } else { delete reg.alwaysOn; delete reg.trigger; }
     }
     slot.enabled = slot.regions.some(r => r.enabled !== false);
     syncMicroCompat(slot);

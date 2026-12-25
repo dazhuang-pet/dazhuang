@@ -237,7 +237,7 @@ function frame() {
   if (fly) {
     // 首个真实动画帧才锁定起飞计时：避免冷建/唤醒首帧迟滞把 SOCK_FLY_DUR 吃掉导致跳过空中飞行
     if (fly.t0 === null) fly.t0 = t;
-    const p = (t - fly.t0) / SOCK_FLY_DUR;
+    const p = (t - fly.t0) / (fly.dur || SOCK_FLY_DUR);
     if (p < 1) {
       const x = fly.x0 + (fly.tx - fly.x0) * p;
       const y = fly.y0 + (fly.ty - fly.y0) * p - 4 * fly.arc * p * (1 - p);
@@ -299,6 +299,8 @@ async function onFly(p) {
     t0: null,
     x0: p.x0, y0, tx: p.tx, ty,
     scale: p.scale || 0.4,
+    dur: Number.isFinite(Number(p.flyDur)) && Number(p.flyDur) > 0
+      ? Number(p.flyDur) : SOCK_FLY_DUR,
     frames: sp,
     arc: Math.max(40, 90 * (p.scale || 0.4)) * dpr
   };

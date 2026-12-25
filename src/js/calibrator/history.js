@@ -80,9 +80,14 @@ export function buildExportManifest(variantIds = null) {
   if (CS.curSpec.avatar) raw.avatar = CS.curSpec.avatar;
   raw.defaultScale = CS.curSpec.defaultScale;
   raw.defaultAction = CS.curSpec.defaultAction;
-  // 投掷（remindThrow）可参与自动轮换并走完整流程，不列入排除
+  // 投掷（remindThrow）显式勾选可参与自动轮换；兜底 defaultLoop 不自动塞入
   const interactionBound = new Set(['drag', 'throwFly', 'throwLand']
     .map(slot => CS.curSpec.bindings && CS.curSpec.bindings[slot]).filter(Boolean));
+  // 导出兜底 defaultLoop 不自动塞超时投掷动作（清单自带显式 defaultLoop 保留）：
+  // 未勾选轮换的投掷动作不应因导出/导入变成日常轮换
+  if (CS.curSpec.bindings && CS.curSpec.bindings.remindThrow) {
+    interactionBound.add(CS.curSpec.bindings.remindThrow);
+  }
   // 清单自带 defaultLoop（用户自定义子集/顺序）保留，只过滤已不存在的动作；
   // 旧逻辑无条件重算为全部非 trigger，首次保存即丢失自定义
   const actIds = new Set(CS.curSpec.actions.map(a => a.id));

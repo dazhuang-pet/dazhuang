@@ -88,7 +88,7 @@ globalThis.window = globalThis;
 globalThis.document = {
   getElementById: id => {
     if (!els.has(id)) {
-      const isSel = ['microMode', 'eyeGroupSelect', 'frameSelect', 'charSelect', 'varSelect'].includes(id);
+      const isSel = ['microMode', 'eyeGroupSelect', 'frameSelect', 'charSelect', 'varSelect', 'fxTrigger'].includes(id);
       els.set(id, new El(isSel ? 'select' : 'div', id));
     }
     return els.get(id);
@@ -115,10 +115,14 @@ globalThis.fetch = () => Promise.reject(new Error('stub fetch'));
 globalThis.ImageData = class { constructor(data, w, h) { this.data = data; this.width = w; this.height = h; } };
 
 const $ = id => document.getElementById(id);
-for (const v of ['sway', 'nod', 'rotate', 'breath', 'scratch', 'zzz', 'dizzy', 'typingBubbles', 'notes', 'dust', 'board', 'hearts', 'sweat']) {
+for (const v of ['sway', 'nod', 'rotate', 'breath', 'scratch', 'zzz', 'dizzy', 'typingBubbles', 'notes', 'dust', 'board', 'hearts', 'sweat', 'vein', 'blush', 'tears', 'steam', 'snow', 'leaves', 'sakura', 'sparkle', 'breathBubble', 'halo', 'ripple', 'landRing', 'ghost', 'exclaim', 'question']) {
   const o = new El('option'); o.value = v; $('microMode').appendChild(o);
 }
 $('microMode')._value = 'sway';
+for (const v of ['always', 'pet', 'poke', 'press', 'warn', 'cry', 'body', 'click', 'land', 'drag', 'remind', 'doze', 'music', 'typing']) {
+  const o = new El('option'); o.value = v; $('fxTrigger').appendChild(o);
+}
+$('fxTrigger')._value = 'always';
 for (const v of ['0', '1', '2', '3']) { const o = new El('option'); o.value = v; $('eyeGroupSelect').appendChild(o); }
 $('eyeGroupSelect')._value = '0';
 for (const id of ['modeAnchor', 'modeGrab', 'modeEyes', 'modeMicro', 'modeFx']) $(id).setAttribute('role', 'tab');
@@ -232,8 +236,10 @@ deep($('microMode').options.filter(o => !o.hidden).map(o => o.value),
   ['sway', 'nod', 'rotate', 'breath'], '微动下拉只露左右摆/上下点头/旋转/呼吸');
 $('modeFx').click(); await sleep(20);
 deep($('microMode').options.filter(o => !o.hidden).map(o => o.value),
-  ['scratch', 'zzz', 'dizzy', 'typingBubbles', 'notes', 'dust', 'board', 'hearts', 'sweat'],
-  '特效下拉含挠头/Zzz/星星/气泡/音符/灰尘/提醒牌/冒爱心/点击出汗');
+  ['scratch', 'zzz', 'dizzy', 'typingBubbles', 'notes', 'dust', 'board', 'hearts', 'sweat',
+    'vein', 'blush', 'tears', 'steam', 'snow', 'leaves', 'sakura', 'sparkle', 'breathBubble',
+    'halo', 'ripple', 'landRing', 'ghost', 'exclaim', 'question'],
+  '特效下拉含旧九项+新十五项');
 // 左右方向键切页签并移焦，且不得冒泡挪锚点（回归）
 const axBeforeKeys = effectiveFrameParams(act(), 0).ax;
 $('modeFx').focus();
@@ -431,7 +437,7 @@ eq(regs()[1].period, 0.3, '改周期钳制下限');
 eq(regs()[1].alwaysOn, true, '冒爱心常开可开');
 $('microMode').value = 'zzz'; geo.applyMicroInputs('micro');
 eq(regs()[1].mode, 'zzz', '选区类型可改犯困 Zzz');
-ok(!('alwaysOn' in regs()[1]), '非触发型 Zzz 不保留常开字段');
+eq(regs()[1].trigger, 'doze', '改 Zzz 默认犯困时触发'); eq(regs()[1].alwaysOn, false, 'Zzz 非常开');
 $('microMode').value = 'hearts'; $('chkMicroAlwaysOn').checked = false; geo.applyMicroInputs('micro');
 eq(regs()[1].alwaysOn, false, '冒爱心常开可关');
 hist.flushPendingDirtyWork();
@@ -617,10 +623,9 @@ eq(effectiveFrameParams(act('a'), 0).ax, 200, '换角色数据不串');
 
 // ================= 9. 冒爱心/点击出汗触发条件（引擎真实路径静态守卫 + 方法实测） =================
 const engineSrc = read('src/js/engine/engine.js');
-ok(/r\.mode === 'hearts'\) active = Array\.isArray\(this\.particles\) && this\.particles\.some\(pt => pt && pt\.kind === 'heart'\)/.test(engineSrc),
-  '冒爱心由爱心粒子（摸头）触发');
-ok(/r\.mode === 'sweat'\) active = now < \(Number\(this\.sweatUntil\) \|\| 0\) \|\| this\.dragging/.test(engineSrc),
-  '点击出汗由点击窗口/拖拽触发');
+ok(engineSrc.includes("hearts: Array.isArray(this.particles)"), '冒爱心 legacy 信号由爱心粒子（摸头）触发');
+ok(engineSrc.includes("sweat: now < (Number(this.sweatUntil) || 0) || !!this.dragging"), '点击出汗 legacy 信号由点击窗口/拖拽触发');
+ok(engineSrc.includes('fxRegionActive(r, fxState, this.fxSwitches)'), '特效触发统一判定');
 ok(/_mFxRawRegs/.test(engineSrc) && /\? \[.*_mFxCfg.*\] : \[\]\)/.test(engineSrc.replace(/\n/g, ' ')),
   '旧包单框特效运行时合成选区渲染');
 const physicsSrc = read('src/js/pet/physics.js');

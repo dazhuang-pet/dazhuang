@@ -43,15 +43,6 @@ export function renderRemind() {
         ${timeRow}
       </div>
       <div class="section">
-        <div class="section-title">常驻标牌</div>
-        <div class="hint" style="margin-bottom:6px">举牌作为日常动作时轮换显示的文案，每行一条。</div>
-        <textarea class="input" id="sign-phrases-text" rows="5" placeholder="每行一条标牌文案">${esc((Array.isArray(PS.cfg.pet.sign_phrases) && PS.cfg.pet.sign_phrases.length ? PS.cfg.pet.sign_phrases : SIGN_PHRASES).join('\n'))}</textarea>
-        <div class="btn-row" style="margin-top:8px">
-          <button class="btn primary" id="sign-phrases-save">保存标牌文案</button>
-          <button class="btn ghost" id="sign-phrases-reset">恢复默认</button>
-        </div>
-      </div>
-      <div class="section">
         <div class="section-title">提醒列表</div>
         <div class="list" id="rem-list">
           ${list.length ? list.map(r => {
@@ -65,6 +56,15 @@ export function renderRemind() {
               <button class="icon-btn" data-del="${r.id}" title="删除" aria-label="删除提醒">✕</button>
             </div>`;
           }).join('') : '<div class="hint">暂无提醒。到点后大壮会举牌提醒，超时会扔投掷物品。</div>'}
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-title">常驻标牌</div>
+        <div class="hint" style="margin-bottom:6px">举牌作为日常动作时轮换显示的文案，每行一条。</div>
+        <textarea class="input" id="sign-phrases-text" rows="5" placeholder="每行一条标牌文案">${esc((Array.isArray(PS.cfg.pet.sign_phrases) && PS.cfg.pet.sign_phrases.length ? PS.cfg.pet.sign_phrases : SIGN_PHRASES).join('\n'))}</textarea>
+        <div class="btn-row" style="margin-top:8px">
+          <button class="btn primary" id="sign-phrases-save">保存标牌文案</button>
+          <button class="btn ghost" id="sign-phrases-reset">恢复默认</button>
         </div>
       </div>`;
     },

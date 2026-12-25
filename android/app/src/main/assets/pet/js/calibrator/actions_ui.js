@@ -422,6 +422,9 @@ export async function syncInputs() {
     $('inAy').value = Math.round(f.ay);
   }
   $('inS').value = String(Number(f.s.toFixed(4)));
+  if ($('inFrameDur') && document.activeElement !== $('inFrameDur')) {
+    $('inFrameDur').value = String(act.frameDur || 0.24);
+  }
   $('inSRange').value = clamp(f.s, 0.02, 8);
   if ($('inImgRot')) $('inImgRot').value = String(Math.round(Number(f.rot) || 0));
   if ($('chkFlipX')) $('chkFlipX').checked = !!f.flipX;
@@ -823,6 +826,10 @@ export function openActionPropsModal() {
   if ($('apProjLaunch')) {
     $('apProjLaunch').value = String((effProjOpen && Number.isFinite(effProjOpen.launchFrame)) ? effProjOpen.launchFrame : Math.max(0, act.frames.length - 1));
   }
+  if ($('apProjFlyDur')) {
+    const fd = Number(effProjOpen && effProjOpen.flyDur);
+    $('apProjFlyDur').value = String(Number.isFinite(fd) && fd > 0 ? fd : 0.5);
+  }
   const bGrid = $('apBindingsGrid');
   if (bGrid) {
     bGrid.innerHTML = BINDING_SLOTS.map(s => {
@@ -1045,7 +1052,9 @@ export function wireActionPropsAndJsonUI() {
           file: finalProj,
           launchFrame: lf,
           origin: (baseProj && Array.isArray(baseProj.origin) && baseProj.origin.length >= 2)
-            ? baseProj.origin.slice(0, 2) : [0.3, 0.3]
+            ? baseProj.origin.slice(0, 2) : [0.3, 0.3],
+          flyDur: (() => { const fd = parseFloat($('apProjFlyDur') && $('apProjFlyDur').value);
+            return Number.isFinite(fd) && fd > 0 ? fd : 0.5; })()
         };
       } else {
         projTarget.projectile = null;

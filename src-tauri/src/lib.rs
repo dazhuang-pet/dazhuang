@@ -1077,6 +1077,7 @@ async fn sock_start(
     _sock_black: Option<bool>,
     sprite_url: Option<String>,
     sprite_urls: Option<Vec<String>>,
+    fly_dur: Option<f64>,
 ) -> Result<u64, String> {
     // 先取建窗锁，避免重叠调用之间交错写 owner / pending_sock
     let _g = async_lock(&SOCK_BUILD_LOCK).lock().await;
@@ -1089,6 +1090,7 @@ async fn sock_start(
         "x0": x0, "y0": y0, "tx": tx, "ty": ty,
         "scale": scale, "skin": skin,
         "spriteUrl": sprite_url, "spriteUrls": sprite_urls,
+        "flyDur": fly_dur.filter(|v| v.is_finite() && *v > 0.0),
         "source": source, "gen": gen
     });
     if let Ok(mut owner) = state.sock_owner.lock() {

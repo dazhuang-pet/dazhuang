@@ -5,6 +5,7 @@ import { engine, IS_MAIN, KEY_COOLDOWN, TYPING_HOLD, REMIND_SHOW, CLIP_EXPIRE, M
 import { currentScale } from './geometry.js';
 import { layoutNow } from './seat.js';
 import { pickUserLoopAction } from './main.js';
+import { remindStartGate, pickDueReminder, throwLaunchAllowed } from '../shared/remind_logic.js';
 
 // ---------- 键盘 / 音量 / 听歌 / 剪贴板 ----------
 export function onKey(p) {
@@ -138,7 +139,7 @@ export function endRemind(cancelled) {
   engine.clearBoard();
   engine.squashK = 1;
   engine.setAction(pickUserLoopAction(), now(), { dwell: 2.5 });
-  if (cancelled) bridge.sockHide();
+  bridge.sockHide(); // 结束投掷阶段（含绑定被取消）立即收掉在飞的袜子
 }
 
 
@@ -152,6 +153,7 @@ let throwLastElapsed = -1; // 上游 2.2.6-17 修复：动作重入时重置发�
 let throwLastTryAt = -10; // 发射重试节流
 let throwMirrorPollAt = -10;
 let throwMirrorPolling = false;
+let sockFlyUntil = -10; // 上一只投掷物飞完时刻：慢投掷（flyDur>动作周期）期间不重发替换
 export function updateThrowMirror(t) {
   const meta = engine.getActionMeta(engine.act);
   if (!meta || !engine.getEffectiveProjectile(meta)) {
@@ -186,8 +188,15 @@ export function updateThrowMirror(t) {
   // tick，去重记录未被清空，旧键 sock:0 会吞掉重入后的第一轮发射
   // （表现为第一轮不扔、第二轮才扔）。每次进入动作 actT0 不同，第一轮必发射。
   const cycle = engine.act + ':' + engine.actT0.toFixed(3) + ':' + cycleIdx;
+  // 非提醒发射门控：未勾选轮换、非手动预览时播到投掷动作也不发射
+  // （提醒列表为空/未勾超时投掷仍扔袜子的根因）。提醒 sock 阶段由
+  // updateRemind 发射；演出 summon 自行发射且 S.show 挡住此处。
+  const launchAllowed = throwLaunchAllowed({
+    inLoop: !!(engine.loopOrder && engine.loopOrder.includes(engine.act)),
+    preview: !!S.hoverPreview || !!(S.previewUntil && t < S.previewUntil),
+  });
   // 进入投掷动作首帧即预热 sock 窗口与飞袜贴图，避免到 launchFrame 时冷建 WebView 错失首轮飞行
-  if (IS_MAIN && !S.hidden && !S.show && !S.peek && !S.ring && throwPreparedCycle !== cycle) {
+  if (launchAllowed && IS_MAIN && !S.hidden && !S.show && !S.peek && !S.ring && throwPreparedCycle !== cycle) {
     throwPreparedCycle = cycle;
     const projFile = engine.getEffectiveProjectile(meta)?.file;
     const spriteUrl = projFile ? resolveAssetUrls(S.charSpec, engine.variantId, projFile) : '';
@@ -199,8 +208,9 @@ export function updateThrowMirror(t) {
   let launchAt = 0;
   for (let i = 0; i < launchIdx; i++) launchAt += Math.max(0.05, frames[i].dur || meta.frameDur || 0.45);
   const inCycle = elapsed - cycleIdx * total;
-  if (IS_MAIN && !S.hidden && !S.show && !S.peek && !S.ring
+  if (launchAllowed && IS_MAIN && !S.hidden && !S.show && !S.peek && !S.ring
       && !(S.remind && S.remind.phase === 'sock')
+      && t >= sockFlyUntil
       && throwLaunchedCycle !== cycle && throwLaunchingCycle !== cycle
       && inCycle >= launchAt && t - throwLastTryAt > 0.15) {
     // 成功确认后才消费去重：取光标/IPC 失败时本轮帧窗内节流重试，
@@ -265,6 +275,11 @@ export function updateThrowMirror(t) {
 // 投掷动作保护期：进入后到抛掷帧发射+飞袜过场结束前，打字/听歌/悬停守卫
 // 不得抢走动作，否则自动切换到扔袜子后第一轮还没扔就被切走。
 export function throwGuardActive(t) {
+  // 未获发射许可的投掷动作不设保护期：打字/听歌可正常抢走，不卡在投掷姿势
+  if (!throwLaunchAllowed({
+    inLoop: !!(engine.loopOrder && engine.loopOrder.includes(engine.act)),
+    preview: !!S.hoverPreview || !!(S.previewUntil && t < S.previewUntil),
+  })) return false;
   const meta = engine.getActionMeta(engine.act);
   if (!meta || !engine.getEffectiveProjectile(meta) || (S.remind && S.remind.phase === 'sock')) return false;
   const frames = engine.actionFrames.get(engine.act) || [];
@@ -274,7 +289,9 @@ export function throwGuardActive(t) {
   for (let i = 0; i < launchIdx; i++) launchAt += Math.max(0.05, frames[i].dur || meta.frameDur || 0.45);
   const total = Math.max(0.5, frames.reduce((a, f) => a + Math.max(0.05, f.dur || meta.frameDur || 0.45), 0));
   const inCycle = Math.max(0, t - engine.actT0) % total;
-  return inCycle < launchAt + 0.65;
+  const fd = Number(engine.getEffectiveProjectile(meta)?.flyDur);
+  const flyDur = Number.isFinite(fd) && fd > 0 ? fd : 0.5;
+  return inCycle < launchAt + flyDur + 0.2 || t < sockFlyUntil;
 }
 
 export async function launchProjectile(throwMeta, opts = {}) {
@@ -304,8 +321,11 @@ export async function launchProjectile(throwMeta, opts = {}) {
   const petH = Number.isFinite(lay.petH) ? lay.petH : (lay.H - (lay.headroom || 0));
   const headroom = Number.isFinite(lay.headroom) ? lay.headroom : (lay.padT || 0);
   const y0 = S.y + (headroom + petH * origin[1]) * s;
+  const fdRaw = Number(proj && proj.flyDur);
+  const flyDur = Number.isFinite(fdRaw) && fdRaw > 0 ? fdRaw : 0.5;
+  sockFlyUntil = performance.now() / 1000 + flyDur + 0.2;
   const gen = await bridge.sockStart(x0, y0, cur[0], cur[1], engine.scale,
-    engine.variantId || S.cfg.pet.skin, spriteUrl);
+    engine.variantId || S.cfg.pet.skin, spriteUrl, '', flyDur);
   return typeof gen === 'number';
 }
 
@@ -314,12 +334,12 @@ export function updateRemind(t) {
   const r = S.remind;
   if (!r) {
     S._remindPausedAt = 0;
-    // 隐藏/拖拽/抛飞/演出/面板/偷看/圆环时不触发也不消费（M16），
-    // 等可见空闲后再提醒，用户没看见不算已提醒
-    if (S.hidden || S.dragging || S.phys || S.show || S.panelOpen || S.peek || S.ring) return;
-    for (const item of S.cfg.reminders) {
-      if (item.due <= wall()) { startRemind(item); break; }
-    }
+    // 隐藏/拖拽/抛飞/演出/圆环时不触发也不消费（M16），忙完补触发；
+    // 面板开着不再挡（开着不关会无限期过期无动作），peek 由主循环
+    // 先 exitPeek 回位（gate='exit-peek' 时此处等待回位后下一轮）
+    if (remindStartGate(S) !== 'start') return;
+    const due = pickDueReminder(S.cfg.reminders, wall());
+    if (due) startRemind(due);
     return;
   }
   if (S.hidden) {
@@ -345,7 +365,7 @@ export function updateRemind(t) {
     }
     return;
   }
-  if (!throwId) return;
+  if (!throwId) { endRemind(false); return; } // 超时投掷绑定被取消：立即停投掷阶段，不卡 dwell
   const meta = engine.getActionMeta(throwId);
   const frames = engine.actionFrames.get(throwId) || [];
   if (!frames.length) return; // 无帧不发射（launchIdx=-1 误发，M17）
@@ -357,7 +377,7 @@ export function updateRemind(t) {
   for (let i = 0; i < launchIdx; i++) launchAt += durs[i];
 
   const elapsed = t - r.cycleT0;
-  if (!r.launched && !r.launching && elapsed >= launchAt && t - (r.lastTryAt || -10) > 0.15) {
+  if (!r.launched && !r.launching && t >= sockFlyUntil && elapsed >= launchAt && t - (r.lastTryAt || -10) > 0.15) {
     if ((meta && engine.getEffectiveProjectile(meta)) || S.charSpec.id === 'dazhuang') {
       r.launching = true;
       r.lastTryAt = t;

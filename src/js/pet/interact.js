@@ -12,7 +12,7 @@ import { engine, S, now, IS_MAIN } from './state.js';
 import { moveWindow } from './seat.js';
 import {
   INTERACT, createAngerState, angerPoke, angerRelieve,
-  trackStats, classifyGesture, normalizeInteractConfig,
+  trackStats, classifyGesture, hoverStrokePet, normalizeInteractConfig,
   pickInteractLine, interactAllowed, planInteractReturn, interactReturnStep,
   DEFAULT_INTERACT_LINES, normalizeLineList,
 } from '../shared/interact_logic.js';
@@ -163,6 +163,7 @@ function doPokeHead(nx, ny) {
     anger.cryUntil = Math.min(anger.cryUntil + 0.8, t + INTERACT.cryHoldDur);
     engine.dwellUntil = Math.max(engine.dwellUntil, anger.cryUntil);
     if (returnTo) returnTo.until = Math.max(returnTo.until, anger.cryUntil - 0.1);
+    engine.noteFxEvent('cry', 2.0);
     say('cry', 1.6, nx, ny);
     particles('tear', nx, ny, 6);
     return;
@@ -178,13 +179,16 @@ function doPokeHead(nx, ny) {
   const level = cfg.escalate ? angerPoke(anger, t, angerCfg) : 0;
   if (level === 2) {
     bumpStat('cry');
+    engine.noteFxEvent('cry', INTERACT.cryHoldDur);
     playSlot('cry', INTERACT.cryHoldDur);
     say('cry', 2.6, nx, ny);
     particles('tear', nx, ny, 12);
   } else if (level === 1) {
+    engine.noteFxEvent('warn', 2.2);
     playSlot('angry', 2.2);
     say('angry', 1.8, nx, ny);
   } else {
+    engine.noteFxEvent('poke', 1.6);
     playSlot('poke', 1.6);
     say('poke', 1.5, nx, ny);
     maybeGuide(nx, ny);
@@ -194,6 +198,7 @@ function doPokeHead(nx, ny) {
 function doPressHead(nx, ny) {
   syncChar();
   bumpStat('press');
+  engine.noteFxEvent('press', 1.8);
   playSlot('press', 1.8);
   say('press', 1.8, nx, ny);
 }
@@ -203,6 +208,7 @@ function doPetHead(nx, ny) {
   bumpStat('pet');
   angerRelieve(anger);
   if (now() < anger.cryUntil) anger.cryUntil = 0; // 摸头安抚，提前结束哭
+  engine.noteFxEvent('pet', 2.6);
   playSlot('pet', 2.6);
   say('pet', 1.6, nx, ny);
   const t = now();
@@ -223,6 +229,7 @@ function bodyLines(cfg) {
 
 function doPokeBody(nx, ny) {
   bumpStat('poke');
+  engine.noteFxEvent('body', 1.5);
   // 移动端：一下台词、一下闭眼交替，台词按顺序轮换（不再随机抽，避免「永远同一句」）
   if (!bridge.isAndroid()) {
     say('body', 1.1, nx, ny);
@@ -298,6 +305,7 @@ export function interactPointerMove(e) {
     const t = now();
     if (t - lastPetFxAt >= 0.6) {
       lastPetFxAt = t;
+      engine.noteFxEvent('pet', 1.4);
       particles('heart', gesture.nx, gesture.ny, 6);
       engine.dwellUntil = Math.max(engine.dwellUntil, t + 1.2);
       if (returnTo) returnTo.until = Math.max(returnTo.until, t + 1.1);
@@ -393,7 +401,10 @@ export function interactHoverMove(e) {
   hoverTrack.points.push(pt);
   if (hoverTrack.points.length > 60) hoverTrack.points.shift();
   const stats = trackStats(hoverTrack.points);
-  if (classifyGesture({ dur: 0.9, ...stats }) === 'pet') {
+  // 单次滑过头即摸头（不要求往复）；节流 1 秒防连续滑过反复重启摸头动作/刷统计。
+  // doPetHead 内 noteFxEvent('pet') 触发脸红/冒爱心选区，粒子爱心不依赖选区（老包同样冒）
+  if (hoverStrokePet(stats) && t - (hoverTrack.lastPetAt || 0) >= 1.0) {
+    hoverTrack.lastPetAt = t;
     doPetHead(hoverTrack.nx, hoverTrack.ny);
     hoverTrack.points = [pointOf(e)];
   }

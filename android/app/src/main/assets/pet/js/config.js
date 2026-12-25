@@ -478,6 +478,8 @@ export const DEFAULTS = {
     instances: 0,
     // 多只大壮物理碰撞（默认开启，与加开关前常开行为一致；关闭可重叠）
     inst_collide: 1,
+    // 性能模式（默认关）：待机降帧+无变化不重绘，忙碌自动全帧
+    perf_mode: 0,
     // 网络代理设置（system: 跟随系统代理 / direct: 直连 / custom: 自定义代理）
     proxy_mode: 'system',
     proxy_url: '',
@@ -492,7 +494,7 @@ export const DEFAULTS = {
 
 const BOOL_KEYS = new Set(['follow', 'pin', 'seq', 'clip', 'music', 'remember',
   'sock_black', 'autostart', 'right_click', 'key_log', 'pin_topmost', 'beta_update',
-  'taskbar_guard', 'zzz', 'snap_edge', 'peek_folder', 'ring_menu', 'shot_enabled', 'summon_menu', 'inst_collide']);
+  'taskbar_guard', 'zzz', 'snap_edge', 'peek_folder', 'ring_menu', 'shot_enabled', 'summon_menu', 'inst_collide', 'perf_mode']);
 const NUM_KEYS = new Set(['ver', 'x', 'y', 'scale', 'hip', 'music_peak',
   'backlight', 'instances', 'panel_w', 'panel_h', 'panel_x', 'panel_y']);
 const LIST_KEYS = new Set(['loop', 'action_order', 'char_order']);
@@ -846,7 +848,8 @@ export function getActiveCharState(cfg, charSpec) {
   const defaultLoop = (charSpec && Array.isArray(charSpec.defaultLoop) && charSpec.defaultLoop.length)
     ? charSpec.defaultLoop.filter(k => allowed.has(k))
     : ((charSpec && Array.isArray(charSpec.actions) && charSpec.actions.length)
-      ? charSpec.actions.filter(a => a.category !== 'trigger').map(a => a.id)
+      ? charSpec.actions.filter(a => a.category !== 'trigger'
+          && !(charSpec.bindings && charSpec.bindings.remindThrow === a.id)).map(a => a.id)
       : DEFAULT_LOOP.slice());
   const variants = (charSpec && Array.isArray(charSpec.variants) && charSpec.variants.length)
     ? charSpec.variants
@@ -875,7 +878,8 @@ export function getActiveCharState(cfg, charSpec) {
     const actById = new Map(charSpec.actions.map(a => [a.id, a]));
     for (const nid of newlyAdded) {
       const meta = actById.get(nid);
-      if (meta && meta.category !== 'trigger' && !loop.includes(nid)) {
+      if (meta && meta.category !== 'trigger' && !loop.includes(nid)
+          && !(charSpec.bindings && charSpec.bindings.remindThrow === nid)) {
         loop.push(nid);
       }
     }
@@ -1002,6 +1006,7 @@ export function serializeConfig(cfg) {
   push('summon_menu', p.summon_menu ? '1' : '0');
   push('instances', Math.min(5, Math.max(0, Math.round(Number(p.instances) || 0))));
   push('inst_collide', p.inst_collide !== 0 ? '1' : '0');
+  push('perf_mode', p.perf_mode ? '1' : '0');
   push('proxy_mode', ['system', 'direct', 'custom'].includes(p.proxy_mode) ? p.proxy_mode : 'system');
   push('proxy_url', p.proxy_url || '');
   lines.push(`interact = ${encodeIniText(JSON.stringify(normalizeInteractConfig(p.interact)))}`);

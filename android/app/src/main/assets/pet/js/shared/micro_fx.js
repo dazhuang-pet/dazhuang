@@ -5,7 +5,9 @@ import { clamp } from './math.js';
 import { FONT_STACK, NOTE_COLORS, NOTE_GLYPHS } from '../engine/constants.js';
 
 export const MICRO_DEFORM_MODES = ['sway', 'nod', 'rotate', 'breath'];
-export const MICRO_OVERLAY_FX_MODES = ['zzz', 'dizzy', 'typingBubbles', 'notes', 'dust', 'board', 'hearts', 'sweat'];
+export const MICRO_OVERLAY_FX_MODES = ['zzz', 'dizzy', 'typingBubbles', 'notes', 'dust', 'board', 'hearts', 'sweat',
+  'vein', 'blush', 'tears', 'steam', 'snow', 'leaves', 'sakura', 'sparkle', 'breathBubble', 'halo',
+  'ripple', 'landRing', 'ghost', 'exclaim', 'question'];
 export const MICRO_TRIGGERED_FX_MODES = ['dizzy', 'typingBubbles', 'notes', 'dust', 'board', 'hearts', 'sweat'];
 export const MICRO_FX_MODES = [...MICRO_OVERLAY_FX_MODES, 'scratch'];
 export const ALL_MICRO_MODES = [...MICRO_DEFORM_MODES, ...MICRO_FX_MODES];
@@ -24,7 +26,84 @@ export const MICRO_MODE_LABELS = {
   scratch: '挠头',
   hearts: '冒爱心',
   sweat: '点击出汗',
+  vein: '青筋', blush: '脸红', tears: '泪珠', steam: '怒气蒸汽',
+  snow: '雪花', leaves: '落叶', sakura: '樱花', sparkle: '星星闪烁',
+  breathBubble: '呼吸气泡', halo: '光晕', ripple: '点击波纹',
+  landRing: '落地弹跳圈', ghost: '拖拽残影', exclaim: '惊叹号', question: '问号',
 };
+
+// 触发方式：常开或某状态/事件期间才显示。事件类由引擎 noteFxEvent 记截止时刻，
+// 状态类（拖拽/提醒/犯困/听歌/打字）由 pet 主循环同步到 engine.fxState。
+export const FX_TRIGGERS = ['always', 'pet', 'poke', 'press', 'warn', 'cry', 'body',
+  'click', 'land', 'drag', 'remind', 'doze', 'music', 'typing'];
+export const FX_TRIGGER_LABELS = {
+  always: '常开（一直显示）', pet: '摸头时', poke: '戳头时', press: '按压时',
+  warn: '连戳警告时', cry: '哭时', body: '戳身体时', click: '点击时',
+  land: '落地时', drag: '拖拽时', remind: '提醒时', doze: '犯困时',
+  music: '听歌时', typing: '打字时',
+};
+// 新建选区默认触发（老包无 trigger 字段不走这里，按 legacy 现行为，见 fxRegionActive）
+export const FX_DEFAULT_TRIGGER = {
+  scratch: 'always', zzz: 'doze', dizzy: 'drag', typingBubbles: 'typing',
+  notes: 'music', dust: 'land', board: 'always', hearts: 'pet', sweat: 'click',
+  vein: 'warn', blush: 'pet', tears: 'cry', steam: 'warn',
+  snow: 'always', leaves: 'always', sakura: 'always', sparkle: 'always',
+  breathBubble: 'doze', halo: 'always', ripple: 'click', landRing: 'land',
+  ghost: 'drag', exclaim: 'remind', question: 'body',
+};
+export function isFxTrigger(v) { return FX_TRIGGERS.includes(v); }
+export function defaultFxTrigger(mode) { return FX_DEFAULT_TRIGGER[mode] || 'always'; }
+/** 选区当前生效触发：显式 trigger > alwaysOn 常开 > 该特效默认（供助手下拉回填）。 */
+export function resolveFxTrigger(reg) {
+  if (reg && isFxTrigger(reg.trigger)) return reg.trigger;
+  if (reg && reg.alwaysOn === true) return 'always';
+  return defaultFxTrigger(reg && reg.mode);
+}
+/**
+ * 特效选区此刻是否显示。state 为布尔信号表（事件未过期/状态进行中均为 true，
+ * 另含 legacy 信号 dizzy/bubbles/notes/dust/board/hearts/sweat/zzz）。
+ * 老包兼容：无 trigger 且非新特效时完全按旧逻辑（alwaysOn 或旧信号），
+ * 新特效无 trigger 按默认触发。隐藏/全屏由调用方抑制，不在此判定。
+ */
+// 互动页全局特效开关分组：开关管全局启用，助手 trigger 管每个选区何时触发。
+// 只分组爱心/泪珠与 interact.27 新特效；旧特效（Zzz/音符/灰尘等）不分组，
+// 避免关氛围误杀既有行为。switches 缺省/未设按开（老配置兼容）。
+export const FX_MODE_SWITCH = {
+  hearts: 'particles', tears: 'particles',
+  vein: 'fxEmotion', blush: 'fxEmotion', steam: 'fxEmotion',
+  exclaim: 'fxEmotion', question: 'fxEmotion',
+  snow: 'fxAmbient', leaves: 'fxAmbient', sakura: 'fxAmbient',
+  sparkle: 'fxAmbient', halo: 'fxAmbient', breathBubble: 'fxAmbient',
+  ripple: 'fxFeedback', landRing: 'fxFeedback', ghost: 'fxFeedback',
+};
+export function fxModeSwitchOn(mode, switches) {
+  const key = FX_MODE_SWITCH[mode];
+  if (!key || !switches) return true;
+  return switches[key] !== 0 && switches[key] !== false;
+}
+export function fxRegionActive(reg, state = {}, switches = null) {
+  if (!reg || reg.enabled === false) return false;
+  if (!fxModeSwitchOn(reg.mode, switches)) return false;
+  if (isFxTrigger(reg.trigger)) {
+    return reg.trigger === 'always' ? true : state[reg.trigger] === true;
+  }
+  if (reg.alwaysOn === true) return true;
+  switch (reg.mode) {
+    case 'zzz': return state.zzz !== false;
+    case 'dizzy': return state.dizzy === true;
+    case 'typingBubbles': return state.bubbles === true;
+    case 'notes': return state.notes === true;
+    case 'dust': return state.dust === true;
+    case 'board': return state.board === true;
+    case 'hearts': return state.hearts === true;
+    case 'sweat': return state.sweat === true;
+    case 'scratch': return true;
+    default: {
+      const d = defaultFxTrigger(reg.mode);
+      return d === 'always' ? true : state[d] === true;
+    }
+  }
+}
 
 export function isMicroFxMode(mode) {
   return MICRO_FX_MODES.includes(mode);
@@ -245,6 +324,128 @@ export function drawMicroFxRegion(ctx, reg, rect, now, opts = {}) {
       ctx.closePath();
       ctx.fill();
     }
+
+  } else if (mode === 'vein') {
+    // 青筋：十字鼓包脉动
+    const r = Math.max(6, Math.min(w, h) * 0.30 * ampMul) * (1 + 0.12 * Math.sin(now / period * Math.PI * 2));
+    ctx.globalAlpha = 0.95; ctx.fillStyle = 'rgb(239,68,68)';
+    ctx.strokeStyle = 'rgba(127,29,29,0.9)'; ctx.lineWidth = Math.max(1.5, r * 0.14);
+    for (const [dx, dy] of [[0,-0.55],[0,0.55],[-0.55,0],[0.55,0]]) {
+      ctx.beginPath(); ctx.ellipse(cx + dx * r, cy + dy * r, r * 0.42, r * 0.42, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.ellipse(cx, cy, r * 0.34, r * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+  } else if (mode === 'blush') {
+    const rx = w * 0.30 * Math.min(ampMul, 3), ry = h * 0.26 * Math.min(ampMul, 3);
+    const a = 0.38 + 0.14 * Math.sin(now / period * Math.PI * 2);
+    for (const sx of [x + w * 0.24, x + w * 0.76]) {
+      const g = ctx.createRadialGradient ? ctx.createRadialGradient(sx, cy, 1, sx, cy, Math.max(rx, ry)) : null;
+      if (g) { g.addColorStop(0, `rgba(244,114,182,${a})`); g.addColorStop(1, 'rgba(244,114,182,0)'); ctx.fillStyle = g; }
+      else ctx.fillStyle = `rgba(244,114,182,${a})`;
+      ctx.globalAlpha = 1; ctx.beginPath(); ctx.ellipse(sx, cy, rx, ry, -0.25, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(219,39,119,0.45)'; ctx.lineWidth = Math.max(1, ry * 0.16);
+      for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(sx - rx * 0.4, cy + i * ry * 0.45); ctx.lineTo(sx + rx * 0.4, cy + i * ry * 0.45 - ry * 0.3); ctx.stroke(); }
+    }
+  } else if (mode === 'tears') {
+    const base = Math.max(5, Math.min(w, h) * 0.15 * ampMul);
+    ctx.fillStyle = 'rgb(96,165,250)';
+    for (let i = 0; i < 8; i++) {
+      const p = (((now / period) + i / 8) % 1 + 1) % 1;
+      const sx = x + w * (i % 2 ? 0.78 : 0.22) + Math.sin(i * 7) * w * 0.05;
+      const sy = y + h * (0.15 + 0.75 * p), r = base * (0.7 + 0.5 * p);
+      ctx.globalAlpha = clamp((p < 0.1 ? p / 0.1 : 1 - (p - 0.1) / 0.9) * 0.95, 0, 1);
+      ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.72, r, 0, 0, Math.PI * 2);
+      ctx.moveTo(sx - r * 0.5, sy - r * 0.5); ctx.lineTo(sx + r * 0.5, sy - r * 0.5); ctx.lineTo(sx, sy - r * 1.7);
+      ctx.closePath(); ctx.fill();
+    }
+  } else if (mode === 'steam') {
+    ctx.fillStyle = 'rgb(248,250,252)'; ctx.strokeStyle = 'rgba(148,163,184,0.8)';
+    for (let i = 0; i < 6; i++) {
+      const p = (((now / period) + i / 6) % 1 + 1) % 1;
+      const sx = cx + Math.sin(p * 7 + i * 2.4) * w * 0.22, sy = y + h * (0.9 - 0.8 * p);
+      const r = Math.max(4, Math.min(w, h) * 0.16 * ampMul) * (0.6 + p);
+      ctx.globalAlpha = clamp((p < 0.15 ? p / 0.15 : 1 - (p - 0.15) / 0.85) * 0.9, 0, 1);
+      ctx.lineWidth = Math.max(1, r * 0.12);
+      ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.78, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+  } else if (mode === 'snow' || mode === 'leaves' || mode === 'sakura') {
+    const _dens = (Number(opts.density) > 0 && Number(opts.density) < 1) ? Number(opts.density) : 1;
+    const N = Math.max(1, Math.ceil((mode === 'snow' ? 14 : (mode === 'leaves' ? 10 : 12)) * _dens));
+    for (let i = 0; i < N; i++) {
+      const p = (((now / period) + i / N) % 1 + 1) % 1;
+      const sx = x + w * (((i * 37) % 100) / 100) + Math.sin(p * 6.28 + i * 1.7) * w * 0.07;
+      const sy = y + h * p;
+      const r = Math.max(2.5, Math.min(w, h) * 0.07 * ampMul) * (0.7 + ((i * 13) % 5) / 8);
+      ctx.globalAlpha = clamp(Math.min(1, p / 0.08) * Math.min(1, (1 - p) / 0.08) * 0.95, 0, 1);
+      ctx.save(); ctx.translate(sx, sy); ctx.rotate(p * 6.28 + i);
+      if (mode === 'snow') {
+        ctx.strokeStyle = 'rgb(240,249,255)'; ctx.lineWidth = Math.max(1, r * 0.28);
+        for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; ctx.beginPath(); ctx.moveTo(-Math.cos(a) * r, -Math.sin(a) * r); ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); ctx.stroke(); }
+      } else {
+        ctx.fillStyle = mode === 'leaves' ? (i % 2 ? 'rgb(217,119,6)' : 'rgb(101,163,13)') : 'rgb(249,168,212)';
+        ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+  } else if (mode === 'sparkle') {
+    ctx.fillStyle = 'rgb(253,224,71)';
+    const _dens = (Number(opts.density) > 0 && Number(opts.density) < 1) ? Number(opts.density) : 1;
+    const _n = Math.max(1, Math.ceil(10 * _dens));
+    for (let i = 0; i < _n; i++) {
+      const p = (((now / period) + i / _n) % 1 + 1) % 1;
+      const sx = x + w * (((i * 41) % 100) / 100), sy = y + h * (((i * 67) % 100) / 100);
+      const r = Math.max(3, Math.min(w, h) * 0.11 * ampMul) * Math.sin(p * Math.PI);
+      if (r < 0.8) continue;
+      ctx.globalAlpha = clamp(Math.sin(p * Math.PI), 0, 1);
+      starPath(ctx, sx, sy, r);
+    }
+  } else if (mode === 'breathBubble') {
+    const p = (((now / period) % 1) + 1) % 1;
+    const r = Math.max(5, Math.min(w, h) * 0.30 * ampMul) * (0.45 + 0.55 * Math.sin(Math.min(1, p * 1.4) * Math.PI * 0.5));
+    const bx = cx + Math.sin(now / period * 6.28) * w * 0.05, by = cy - p * h * 0.18;
+    ctx.globalAlpha = clamp((p > 0.85 ? (1 - p) / 0.15 : 1) * 0.85, 0, 1);
+    ctx.fillStyle = 'rgba(186,230,253,0.45)'; ctx.strokeStyle = 'rgba(56,130,200,0.85)';
+    ctx.lineWidth = Math.max(1.2, r * 0.1);
+    ctx.beginPath(); ctx.ellipse(bx, by, r, r * 0.92, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath(); ctx.ellipse(bx - r * 0.35, by - r * 0.35, r * 0.2, r * 0.13, -0.6, 0, Math.PI * 2); ctx.fill();
+  } else if (mode === 'halo') {
+    const a = 0.30 + 0.16 * Math.sin(now / period * Math.PI * 2);
+    const R = Math.max(w, h) * 0.5 * Math.min(ampMul, 3);
+    const g = ctx.createRadialGradient ? ctx.createRadialGradient(cx, cy, R * 0.15, cx, cy, R) : null;
+    if (g) { g.addColorStop(0, `rgba(253,224,171,${a})`); g.addColorStop(1, 'rgba(253,224,171,0)'); ctx.fillStyle = g; }
+    else ctx.fillStyle = `rgba(253,224,171,${a * 0.6})`;
+    ctx.globalAlpha = 1; ctx.beginPath(); ctx.ellipse(cx, cy, R, R * (h / Math.max(1, w)) * 0.9 + R * 0.1, 0, 0, Math.PI * 2); ctx.fill();
+  } else if (mode === 'ripple' || mode === 'landRing') {
+    const t = (((now / period) % 1) + 1) % 1;
+    const flat = mode === 'landRing' ? 0.30 : 0.72;
+    const baseY = mode === 'landRing' ? y + h * 0.82 : cy;
+    for (let i = 0; i < 3; i++) {
+      const p = (t + i / 3) % 1;
+      const rx = Math.max(3, w * 0.48 * Math.min(ampMul, 3) * p);
+      ctx.globalAlpha = clamp((1 - p) * 0.85, 0, 1);
+      ctx.strokeStyle = mode === 'landRing' ? 'rgb(180,160,130)' : 'rgb(56,189,248)';
+      ctx.lineWidth = Math.max(1.2, Math.min(w, h) * 0.045 * (1 - p * 0.6));
+      ctx.beginPath(); ctx.ellipse(cx, baseY, rx, rx * flat, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+  } else if (mode === 'ghost') {
+    // 运行时引擎另绘 stage 残影；此处（助手预览）画渐隐轮廓示意，限 3 重
+    for (let i = 3; i >= 1; i--) {
+      const off = i * w * 0.10 * Math.min(ampMul, 3);
+      ctx.globalAlpha = 0.10 + (3 - i) * 0.07;
+      ctx.strokeStyle = 'rgb(125,180,252)'; ctx.lineWidth = Math.max(1.5, Math.min(w, h) * 0.05);
+      ctx.beginPath(); ctx.ellipse(cx - off, cy, w * 0.36, h * 0.42, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+  } else if (mode === 'exclaim' || mode === 'question') {
+    const bounce = Math.abs(Math.sin(now / period * Math.PI)) * h * 0.10;
+    const px = Math.max(14, Math.min(w, h) * 0.72 * Math.min(ampMul, 3));
+    ctx.globalAlpha = 0.97;
+    ctx.font = `900 ${px}px ${FONT_STACK}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = Math.max(2, px * 0.16); ctx.strokeStyle = 'rgba(38,48,66,0.95)';
+    const glyph = mode === 'exclaim' ? '!' : '?';
+    ctx.strokeText(glyph, cx, cy - bounce);
+    ctx.fillStyle = mode === 'exclaim' ? 'rgb(239,68,68)' : 'rgb(245,158,11)';
+    ctx.fillText(glyph, cx, cy - bounce);
   } else if (mode === 'board') {
     const text = (opts && typeof opts.boardText === 'string' && opts.boardText.trim())
       ? opts.boardText.trim()

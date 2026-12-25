@@ -8,8 +8,9 @@ import { clamp, makeCanvas } from '../shared/math.js';
 import {
   LEG_PERIOD, LEG_SWING, DEFAULT_SHY_CHEEK,
 } from './constants.js';
-import { computeRotatedAABB, warpMicroRegionPixels } from '../shared/micro_motion.js';
-import { isMicroOverlayFxMode } from '../shared/micro_fx.js';
+import { computeRotatedAABB, planMicroWarpBudget, warpMicroRegionPixels } from '../shared/micro_motion.js';
+import { fxRegionActive, isMicroOverlayFxMode } from '../shared/micro_fx.js';
+import { perfMicroQuantSteps } from '../shared/perf_mode.js';
 
 export const MICRO_QUANT_STEPS = 60;
 export const LEG_SWING_STEPS = 48;
@@ -193,10 +194,12 @@ class MicroMotionMixin {
     return effCfg;
   }
 
+  _microQuantSteps() { return perfMicroQuantSteps(!!this.perfMode); }
   _microQuantizedStep(now, period) {
+    const steps = this._microQuantSteps();
     const p = Math.max(0.3, Number(period) > 0 ? Number(period) : 3);
     const phase = ((now / p) % 1 + 1) % 1;
-    return Math.round(phase * MICRO_QUANT_STEPS) % MICRO_QUANT_STEPS;
+    return Math.round(phase * steps) % steps;
   }
 
   _microDirtyKey(now, effCfg, frameIdx = 0) {
@@ -206,9 +209,12 @@ class MicroMotionMixin {
       return `${this.act}|${frameIdx}|${this._microQuantizedStep(now, effCfg.period)}`;
     }
     const parts = [];
+    const fxState = this._fxTriggerState ? this._fxTriggerState(now) : {};
     for (let i = 0; i < regions.length; i++) {
       const r = regions[i];
       if (!r || r.enabled === false || !Array.isArray(r.box)) continue;
+      // 未触发的特效选区不驱动重绘（默认关类不常驻，打游戏不加开销）
+      if ((isMicroOverlayFxMode(r.mode) || r.mode === 'scratch') && !fxRegionActive(r, fxState, this.fxSwitches)) continue;
       parts.push(`${i}:${this._microQuantizedStep(now, r.period || effCfg.period)}`);
     }
     return parts.length ? `${this.act}|${frameIdx}|${parts.join(',')}` : '';
@@ -220,12 +226,19 @@ class MicroMotionMixin {
     const eff = this._effMicroCfg(meta, cfg, frameIdx);
     const regions = eff && Array.isArray(eff.regions) && eff.regions.length ? eff.regions.slice(0, 16) : null;
     if (!regions) { this._microMotionOne(now, cfg, frame); return; }
-    for (const r of regions) {
-      if (r && r.enabled !== false && Array.isArray(r.box)) this._microMotionOne(now, cfg, frame, r);
-    }
+    // 帧预算：多选区逐像素 warp 总面积有界，超限轮转跳帧不卡死；底图已先画，人物始终可见
+    const areas = regions.map(r => (r && r.enabled !== false && Array.isArray(r.box))
+      ? Math.abs(r.box[2] - r.box[0]) * this.W * Math.abs(r.box[3] - r.box[1]) * this.petH : 0);
+    this._microWarpStart = ((this._microWarpStart || 0) + 1) % Math.max(1, regions.length);
+    const allow = planMicroWarpBudget(areas, undefined, this._microWarpStart);
+    regions.forEach((r, i) => {
+      if (allow.has(i) && r && r.enabled !== false && Array.isArray(r.box)) {
+        this._microMotionOne(now, cfg, frame, r, i);
+      }
+    });
   }
 
-  _microMotionOne(now, cfg, frame, region = null) {
+  _microMotionOne(now, cfg, frame, region = null, regionIdx = -1) {
     const frameIdx = frame ? frame.idx : 0;
     const meta = this.getActionMeta(this.act);
     const baseCfg = this._effMicroCfg(meta, cfg, frameIdx);
@@ -250,6 +263,8 @@ class MicroMotionMixin {
     const hasRot = Math.abs(adjAngle) >= 0.25;
     const cx = x0 + w * 0.5, cy = y0 + h * 0.5;
     if (isMicroOverlayFxMode(effCfg.mode)) return;
+    if (effCfg.mode === 'scratch' && this._fxTriggerState
+      && !fxRegionActive(effCfg, this._fxTriggerState(now))) return;
     // 未知 mode 容错为不形变（与角色助手预览一致），不当作左右摆误动
     if (!['sway', 'nod', 'rotate', 'breath', 'scratch'].includes(effCfg.mode)) return;
     const mode = effCfg.mode;
@@ -257,7 +272,7 @@ class MicroMotionMixin {
     const amp = Math.max(0.5 * (this.dpr || 1), rawAmp * this.effectScale());
     const period = Math.max(0.3, Number(effCfg.period) > 0 ? Number(effCfg.period) : 3);
     const qStep = this._microQuantizedStep(now, period);
-    const ph = (qStep / MICRO_QUANT_STEPS) * Math.PI * 2;
+    const ph = (qStep / this._microQuantSteps()) * Math.PI * 2;
     const s = Math.sin(ph);
     const ctx = this.stageCtx;
     // 上下点头自动判定固定端：选区在下半身（如坐姿小腿 y0+y1>1）固定膝盖上沿 (v=0) 防穿帮，上半身（如点头）固定颈部下沿 (1-v)
@@ -279,8 +294,12 @@ class MicroMotionMixin {
     const { ax0, ay0, aw, ah } = computeRotatedAABB(cx, cy, w, h, cosA, sinA, this.W, this.petH);
     if (aw < 4 || ah < 4) return;
 
-    const useCache = !this.blinkT0 && !this.blend;
-    const cacheKey = `mms|${this.act}|${frameIdx}|${mode}|${qStep}|${Math.round(rawAmp * 10)}|${Math.round(adjAngle * 2)}|${ax0}|${ay0}|${aw}|${ah}|${nodTopHinge ? 1 : 0}`;
+    // 眨眼不再全失效缓存（旧逻辑眨眼期每帧全区域 warp 是叠加卡顿主因）：
+    // 眨眼相位分 4 桶进键，图块与当前眨眼合成对应，不会贴回睁眼/空白旧块擦掉人物
+    const blinkBucket = this.blinkT0
+      ? Math.min(3, Math.floor(clamp((now - this.blinkT0) / Math.max(0.05, this.blinkDur || 0.2), 0, 0.999) * 4)) : -1;
+    const useCache = !this.blend;
+    const cacheKey = `mms${this._microQuantSteps()}|${this.charRev || 0}|${this.variantId || ''}|${this.act}|${frameIdx}|${regionIdx}|${mode}|${qStep}|${blinkBucket}|${Math.round(rawAmp * 10)}|${Math.round(adjAngle * 2)}|${ax0}|${ay0}|${aw}|${ah}|${nodTopHinge ? 1 : 0}`;
     if (useCache) {
       const hit = this._lruGet(this.microCache, cacheKey);
       if (hit && hit.tile) {

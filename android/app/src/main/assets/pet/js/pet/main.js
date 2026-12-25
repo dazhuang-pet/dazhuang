@@ -8,10 +8,12 @@ import { setHidden, reportInstState, recordInstState, dockPetForPanel, layoutNow
 import { openRing, closeRing, updateRingCursor, syncDragSpinPad, finishRingDrag } from './ring.js';
 import { exitPeek, maybeSnapEdge, updatePeek, onFolderNew, onSummon, updateCollide, onPointerDown, onPointerMove, pollDragCursor, onPointerUp, onPointerCancel, abortDrag, cancelHold, watchViewport, updatePhysics } from './physics.js';
 import { onKey, onVolume, onAudio, stopMusic, onClip, endRemind, updateThrowMirror, throwGuardActive, updateRemind } from './reactions.js';
-import { updateInteract, interactHeadPress, interactHoverMove, interactCancel, interactResetForReload } from './interact.js';
+import { updateInteract, interactHeadPress, interactHoverMove, interactCancel, interactResetForReload, interactCfg } from './interact.js';
 import { applyReminderOps } from '../shared/save_merge.js';
 import { pickDistinct } from '../shared/inst_dedup.js';
 import { applyInstCollidePatch } from '../shared/inst_collide.js';
+import { remindStartGate, pickDueReminder } from '../shared/remind_logic.js';
+import { perfModeOn, perfBusy, perfTickDelayMs, perfRenderInterval, perfPollInterval } from '../shared/perf_mode.js';
 
 // 只有桌面端常驻旋转留白；移动端每帧扩窗会让悬浮窗在拖拽中抖动、偏离手指
 engine._onDragSpinPadSync = () => { if (bridge.isDesktop()) syncDragSpinPad(true); };
@@ -241,6 +243,12 @@ export async function boot() {
   });
   scheduleLayoutPoll();
   wakeTick();
+  // 提醒独立看门狗：rAF 在窗口被全屏游戏遮挡/睡眠唤醒后可能停摆，
+  // 只靠 tick 提醒会过期不触发。1 秒定时器直接驱动 updateRemind
+  // （含举牌→投掷阶段推进），不依赖帧循环；仅主宠、开销可忽略。
+  if (IS_MAIN && !S._remindTimer) {
+    S._remindTimer = setInterval(() => { try { runRemind(now()); } catch (_) {} }, 1000);
+  }
   await bridge.showPet(true);
   log('boot: shown');
   if (!IS_MAIN) reportInstState();
@@ -268,6 +276,11 @@ export function isInUserLoop(key) {
   // 交互专属动作（抓起/抛飞/落地）不算自动轮换成员；投掷可参与轮换：
   // 拖拽结束回退、切角色保留当前动作等路径也不能把它们当日常动作恢复
   if (engine.isInteractionBound(key)) return false;
+  // 超时投掷动作只有显式勾选轮换才算日常动作；未勾选时恢复/回退路径
+  // 不得把它当日常动作保留（否则播到即发射，无提醒也扔袜子）
+  if (engine.resolveBinding('remindThrow') === key) {
+    return !!(engine.loopOrder && engine.loopOrder.includes(key));
+  }
   if (engine.loopOrder && engine.loopOrder.length) return engine.loopOrder.includes(key);
   return isLoopAction(key);
 }
@@ -954,6 +967,13 @@ export async function onPanelCmd(p) {
     }
     return;
   }
+  if (p.cmd === 'stat-request') {
+    // 互动页打开期间每 1s 请求，主宠回当前统计（内存值，不等 20s 落盘）
+    if (IS_MAIN && bridge.isDesktop() && S.cfg && S.cfg.stat) {
+      bridge.emit('pet-stat', { ...S.cfg.stat }).catch(() => {});
+    }
+    return;
+  }
   if (p.cmd === 'inst-state') {
     if (IS_MAIN) recordInstState(p);
     return;
@@ -1145,7 +1165,10 @@ export async function onPanelCmd(p) {
         else if (Array.isArray(patch.reminders)) S.cfg.reminders = patch.reminders;
         if (patch.nextRemindId) S.cfg.nextRemindId = Math.max(S.cfg.nextRemindId || 0, patch.nextRemindId);
         if (Array.isArray(patch.ring)) S.cfg.ring = patch.ring.slice(0, 7); // 与面板/圆环上限一致，第 8 项曾可见不可选
-        if (S.remind && (charChanged || !S.cfg.reminders.some(r => r.id === S.remind.id))) {
+        // 已消费的提醒本就从列表移除（一次性）/推进（每日）：此后任意面板
+        // 保存都不能据此误杀投掷阶段；未消费时被用户删掉才结束
+        if (S.remind && (charChanged
+          || (!S.remind.consumed && !S.cfg.reminders.some(r => r.id === S.remind.id)))) {
           endRemind(false);
         }
         await applyConfig(S.cfg, false);
@@ -1174,6 +1197,10 @@ export async function onPanelCmd(p) {
           bridge.setSummonMenu(want).then(ok => {
             if (want && !ok) engine.setOSD('info', '右键菜单注册失败', 0, 2.4);
           }).catch(() => {});
+        }
+        if (petChanged('perf_mode')) {
+          engine.perfMode = perfModeOn(S.cfg.pet);
+          wakeTick(); // 热生效：关掉立刻恢复全帧调度，开则下一 tick 降帧
         }
         if (petChanged('inst_collide')) {
           S.instAt = 0; // 开关打开瞬间下一帧立即分离，不等移动
@@ -1225,6 +1252,17 @@ export function changeScale(dir) {
 // ---------- 主循环 ----------
 let lastWall = wall();
 
+export function perfState() {
+  const on = perfModeOn(S.cfg && S.cfg.pet);
+  const busy = perfBusy({
+    dragging: S.dragging, phys: S.phys, slide: S.slide, blend: engine.blend,
+    holdStartAt: S.holdStartAt, ring: S.ring, ringOpening: S.ringOpening,
+    remind: S.remind, show: S.show, hoverPreview: S.hoverPreview,
+    previewActive: !!(S.previewUntil && now() < S.previewUntil),
+    say: engine.say, particlesActive: !!(engine.particles && engine.particles.length),
+  });
+  return { on, busy };
+}
 export function isHighRateTick() {
   return !!(S.dragging || S.slide || S.phys || engine.blend || S.holdStartAt || S.ring
     || (engine.hasActiveMicroMotion && engine.hasActiveMicroMotion()));
@@ -1247,6 +1285,17 @@ export function wakeTick() {
   }
   if (!S._rafId) S._rafId = requestAnimationFrame(tick);
 }
+// 提醒入口（tick 与 1 秒看门狗共用）：贴边偷看时先回位再举牌，
+// 否则 peek 无限期挡住到期提醒；异常隔离，提醒出错不拖垮主循环，
+// 主循环其它段异常也不再连带跳过提醒（看门狗独立驱动）。
+export function runRemind(t) {
+  if (!IS_MAIN || !S.ready || !S.cfg) return;
+  if (!S.remind && remindStartGate(S) === 'exit-peek'
+    && pickDueReminder(S.cfg.reminders, wall())) {
+    exitPeek(true);
+  }
+  updateRemind(t);
+}
 export function tick(rafTs) {
   S._rafId = 0;
   try {
@@ -1259,7 +1308,8 @@ export function tick(rafTs) {
       log('TICK ERROR ' + (e && (e.stack || e.message || e)));
     }
   }
-  scheduleTick(S.hidden ? 250 : (isHighRateTick() ? 0 : 32));
+  const _perf = perfState();
+  scheduleTick(perfTickDelayMs({ on: _perf.on, hidden: S.hidden, highRate: isHighRateTick(), busy: _perf.busy }));
 }
 
 export function maskChanged(data) {
@@ -1450,7 +1500,7 @@ export function tickInner(tIn) {
     }).catch(() => {});
   }
 
-  updateRemind(t);
+  runRemind(t);
   updateThrowMirror(t);
   updateInteract(t);
   if (!IS_MAIN && t - (S.instReportAt || 0) > 5) {
@@ -1496,7 +1546,20 @@ export function tickInner(tIn) {
   }
   if (S.musicOn && t - S.audioAt > AUDIO_LOST) stopMusic(t);
 
+  // 特效触发状态同步（隐藏/全屏自动隐藏时 render 不跑，特效随之抑制）
+  engine.fxState = {
+    typing: !!S.typingActive, music: !!S.musicOn, remind: !!S.remind,
+    doze: engine.act === 'doze' || engine.act === 'sleep' || engine.act === 'sleepy',
+  };
+  // 互动页全局特效开关同步（面板保存即时生效；助手 trigger 仍管每个选区时机）
+  const _iaCfg = interactCfg();
+  engine.fxSwitches = {
+    particles: _iaCfg.particles, fxEmotion: _iaCfg.fxEmotion,
+    fxAmbient: _iaCfg.fxAmbient, fxFeedback: _iaCfg.fxFeedback,
+  };
   const highRate = !!(S.dragging || S.slide || S.phys || engine.blend);
+  const _perf = perfState();
+  engine.perfMode = _perf.on;
   // 抛飞期间画面没变（同动作帧、无粒子/气泡/压扁/淡化）就跳过全画布重绘：
   // 窗口在动、图不动时每帧两遍全图 drawImage 只会挤占帧预算、放大卡帧
   let physVisualSame = false;
@@ -1511,7 +1574,7 @@ export function tickInner(tIn) {
     const regs = meta && meta.effects && meta.effects.microMotion
       && Array.isArray(meta.effects.microMotion.regions)
       ? meta.effects.microMotion.regions : [];
-    if (!regs.some(r => r && r.alwaysOn === true && r.enabled !== false)) {
+    if (!regs.some(r => r && (r.alwaysOn === true || r.trigger === 'always') && r.enabled !== false)) {
     const fr = engine.currentFrame ? engine.currentFrame(t) : null;
     const key = `${engine.act}#${fr ? fr.idx : -1}|${engine.scale}`;
     physVisualSame = key === S._physRenderKey;
@@ -1521,7 +1584,7 @@ export function tickInner(tIn) {
     S._physRenderKey = '';
   }
   let rendered = false;
-  if (!S.hidden && !physVisualSame && (highRate || S.maskForce || (t - S.lastRenderAt >= 1 / 30 && engine.needsRender(t)))) {
+  if (!S.hidden && !physVisualSame && (highRate || (_perf.on && _perf.busy) || S.maskForce || (t - S.lastRenderAt >= perfRenderInterval(_perf) && engine.needsRender(t)))) {
     S.lastRenderAt = t;
     engine.render(t);
     if (!engine._dragPadDeferred && !engine._reloadResizeDeferred && engine._stageRendered) {
@@ -1550,14 +1613,14 @@ export function tickInner(tIn) {
   const maskDue = S.maskForce
     || engine.act !== S.lastMaskAct
     || engine.scale !== S.lastMaskScale
-    || (frameMaskChanged && (!curMaskKey ? (dynamicMask && t - S.maskAt > 0.2) : true));
+    || (frameMaskChanged && (!curMaskKey ? (dynamicMask && t - S.maskAt > perfPollInterval(_perf.on, _perf.busy, 0.2)) : true));
   // 抛飞期间不回读命中掩膜：getImageData 全图回读+IPC 每 0.2s 一次是周期性顿挫源，
   // 飞行中光标命中无意义，落定 finishThrow 已置 maskForce 立即补
   // 命中掩膜：桌面用于原生逐像素点击穿透；安卓用于原生 TouchableRegion（窗口尺寸不变）
   const maskPlatform = bridge.isDesktop() || bridge.isAndroid();
   // 桌面抛飞/拖拽期间不回读掩膜（全图回读 + IPC 是周期性顿挫源）；安卓再额外按帧率节流
   const maskBlocked = bridge.isAndroid()
-    ? (S.dragging || S.phys || engine.blend || t - (S.maskAt || 0) < 0.12)
+    ? (S.dragging || S.phys || engine.blend || t - (S.maskAt || 0) < perfPollInterval(_perf.on, _perf.busy, 0.12))
     : (S.dragging || S.phys);
   if (maskPlatform && !S.hidden && !maskBlocked && !S.reloading
     && !engine._reloadResizeDeferred && !engine._dragPadDeferred
@@ -1578,7 +1641,7 @@ export function tickInner(tIn) {
   // 拖拽/抛飞期间冻结：此时改窗口矩形（尺寸或裁切偏移）会让画面整体跳一下，
   // 表现为「拖到一半人物瞬移到别处」
   if (bridge.isAndroid() && S.ready && !S.hidden && !S.dragging && !S.phys
-    && !S.ring && !S.ringOpening && t - (S.cropAt || 0) > 0.15) {
+    && !S.ring && !S.ringOpening && t - (S.cropAt || 0) > perfPollInterval(_perf.on, _perf.busy, 0.15)) {
     S.cropAt = t;
     applyCrop(computeAndroidCrop());
   }
@@ -1684,7 +1747,8 @@ async function syncLayoutOnce() {
 function scheduleLayoutPoll() {
   stopLayoutPoll();
   if (isLayoutPollPaused()) return;
-  const delay = isLayoutPollActive() ? LAYOUT_POLL_ACTIVE_MS : LAYOUT_POLL_IDLE_MS;
+  const delay = isLayoutPollActive() ? LAYOUT_POLL_ACTIVE_MS
+    : perfPollInterval(perfModeOn(S.cfg && S.cfg.pet), false, LAYOUT_POLL_IDLE_MS);
   layoutPollTimer = setTimeout(async () => {
     layoutPollTimer = 0;
     await syncLayoutOnce();

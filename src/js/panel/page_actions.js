@@ -74,7 +74,6 @@ export function openActionEditorModal(existingAct) {
     : { ax: null, ay: null, s: null, closedFile: '', projectileFile: '' };
   let closedSource = eff.closedFile || '';
   let projectileSource = eff.projectileFile || '';
-  const f0 = { ax: eff.ax, ay: eff.ay, s: eff.s };
   const bodyHtml = `
     <div class="form-grid">
       <div class="form-field">
@@ -103,27 +102,9 @@ export function openActionEditorModal(existingAct) {
           <option value="once" ${existingAct?.playback === 'once' ? 'selected' : ''}>单次停在末帧（once）</option>
         </select>
       </div>
-      <div class="form-field">
-        <label for="act-dur">默认帧间隔（秒，控制多帧快慢）</label>
-        <input class="input left" id="act-dur" type="number" step="0.02" min="0.02" max="5"
-          value="${existingAct ? (existingAct.frameDur || 0.24) : 0.24}">
-      </div>
-      <div class="form-field">
-        <label for="act-s">显示尺寸（0.01 ~ 20）</label>
-        <input class="input left" id="act-s" type="number" step="0.01" min="0.01" max="20"
-          value="${Number.isFinite(f0.s) ? f0.s : ''}" placeholder="自动">
-      </div>
-      <div class="form-field">
-        <label for="act-ax">锚点 X（ax，像素）</label>
-        <input class="input left" id="act-ax" type="number" step="1"
-          value="${Number.isFinite(f0.ax) ? f0.ax : ''}" placeholder="留空自动居中">
-      </div>
-      <div class="form-field">
-        <label for="act-ay">着地锚点 Y（ay，像素）</label>
-        <input class="input left" id="act-ay" type="number" step="1"
-          value="${Number.isFinite(f0.ay) ? f0.ay : ''}" placeholder="留空自动脚底">
-      </div>
     </div>
+
+    <div class="hint" style="margin:0">帧间隔、显示尺寸与锚点在角色助手中调整，可实时预览。</div>
 
     <div class="form-field">
       <label>动作素材图片（支持单张 PNG / 多张序列帧 / 动态 GIF·WebP）</label>
@@ -134,22 +115,28 @@ export function openActionEditorModal(existingAct) {
       <div class="file-pills" id="frame-pills"></div>
     </div>
 
-    <div class="form-grid">
+    <div class="form-grid act-asset-row">
       <div class="form-field">
         <label>闭眼帧图片（可选）</label>
-        <div style="display:flex;gap:6px">
+        <div class="act-asset-btns">
           <button type="button" class="btn ghost sm" id="pick-closed">选择闭眼图…</button>
           <button type="button" class="btn ghost sm" id="clear-closed">清除</button>
         </div>
-        <div class="hint" id="closed-info" style="margin:2px 0 0"></div>
+        <div class="hint act-asset-info" id="closed-info"></div>
       </div>
       <div class="form-field">
         <label>投掷物图片（绑定超时投掷时可选）</label>
-        <div style="display:flex;gap:6px">
+        <div class="act-asset-btns">
           <button type="button" class="btn ghost sm" id="pick-proj">选择道具图…</button>
           <button type="button" class="btn ghost sm" id="clear-proj">清除</button>
         </div>
-        <div class="hint" id="proj-info" style="margin:2px 0 0"></div>
+        <div class="hint act-asset-info" id="proj-info"></div>
+      </div>
+      <div class="form-field">
+        <label for="act-proj-flydur">投掷飞行时长（秒，越小越快）</label>
+        <input class="input left" id="act-proj-flydur" type="number" step="0.05" min="0"
+          value="${eff.projectileFlyDur ?? 0.5}">
+        <div class="hint act-asset-info" aria-hidden="true"></div>
       </div>
     </div>
 
@@ -224,10 +211,6 @@ export function openActionEditorModal(existingAct) {
         if (!frameSources.length) return toast('请至少选择一张动作图片');
         const category = dlg.querySelector('#act-cat').value;
         const playback = dlg.querySelector('#act-play').value;
-        const frameDur = Math.max(0.02, parseFloat(dlg.querySelector('#act-dur').value) || 0.24);
-        const axVal = parseFloat(dlg.querySelector('#act-ax').value);
-        const ayVal = parseFloat(dlg.querySelector('#act-ay').value);
-        const sVal = parseFloat(dlg.querySelector('#act-s').value);
 
         const bindingsPatch = {};
         dlg.querySelectorAll('input[data-bind]').forEach(cb => {
@@ -241,11 +224,9 @@ export function openActionEditorModal(existingAct) {
         const actionObj = buildActionEditSave({
           existingAct, rawAction, variant: PS.charState.variant,
           edits: {
-            id: idRaw, label, category, playback, frameDur,
-            ax: Number.isFinite(axVal) ? axVal : null,
-            ay: Number.isFinite(ayVal) ? ayVal : null,
-            s: Number.isFinite(sVal) ? sVal : null,
+            id: idRaw, label, category, playback,
             frameSources, closedSource, projectileSource,
+            projectileFlyDur: parseFloat(dlg.querySelector('#act-proj-flydur').value),
           },
         });
 

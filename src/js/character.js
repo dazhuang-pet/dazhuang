@@ -8,6 +8,7 @@ import {
 } from './config.js';
 import { bridge } from './bridge.js';
 import { normalizeInteractLines } from './shared/interact_logic.js';
+import { normalizeProjFlyDur } from './shared/action_edit.js';
 
 export const BINDING_SLOTS = [
   { key: 'default', label: '默认待机', desc: '启动或回退时的基础动作' },
@@ -391,7 +392,8 @@ export function normalizeManifest(raw, meta = {}) {
           launchFrame: Math.max(0, Math.min(frames.length - 1, Number(a.projectile.launchFrame) || 0)),
           origin: Array.isArray(a.projectile.origin) && a.projectile.origin.length >= 2
             ? [Number(a.projectile.origin[0]) || 0.3, Number(a.projectile.origin[1]) || 0.3]
-            : [0.3, 0.3]
+            : [0.3, 0.3],
+          flyDur: normalizeProjFlyDur(a.projectile.flyDur)
         }
       : null;
     const skinOverrides = (a.skinOverrides && typeof a.skinOverrides === 'object')

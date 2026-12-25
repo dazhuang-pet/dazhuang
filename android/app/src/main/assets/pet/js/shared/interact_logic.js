@@ -143,6 +143,16 @@ export function classifyGesture(g, cfg = INTERACT) {
   return 'none';
 }
 
+/** 桌面悬停滑过头判定：单次滑过（不要求往复反转）轨迹够长即算摸头。
+ *  按住摸头仍走 classifyGesture 的往复口径；悬停只是划过，要求反转会让
+ *  自然滑过永远不触发、看不到爱心（interact.28）。maxDist 放宽到 1.6 倍，
+ *  大尺寸桌宠横滑过整张脸也不超限。 */
+export function hoverStrokePet(stats, cfg = INTERACT) {
+  const pathLen = Number(stats && stats.pathLen) || 0;
+  const maxDist = Number(stats && stats.maxDist) || 0;
+  return pathLen >= cfg.petMinPath && maxDist <= cfg.petMaxDist * 1.6;
+}
+
 // ---------- 台词与互动配置（interact.2） ----------
 export const INTERACT_LINE_CATS = ['poke', 'press', 'angry', 'cry', 'body', 'pet'];
 export const INTERACT_LINE_LABELS = {
@@ -222,7 +232,8 @@ export function effectiveInteractLines(userLines, charLines) {
   return out;
 }
 
-export const INTERACT_SWITCHES = ['enabled', 'poke', 'press', 'pet', 'escalate', 'bubble', 'particles'];
+export const INTERACT_SWITCHES = ['enabled', 'poke', 'press', 'pet', 'escalate', 'bubble', 'particles',
+  'fxEmotion', 'fxAmbient', 'fxFeedback'];
 export const INTERACT_ACTION_SLOTS = ['poke', 'pet', 'press', 'angry', 'cry'];
 
 const clampNum = (v, lo, hi, dflt) => {
@@ -274,7 +285,8 @@ export function interactAllowed(cfg, kind, flags = {}) {
   if (!flags.isMain) return false;
   if (!flags.ready || flags.hidden || flags.autoHidden) return false;
   if (flags.remind || flags.show || flags.peek || flags.phys || flags.ring || flags.hoverPreview) return false;
-  if (flags.panelOpen && kind === 'pet' && flags.hover) return false;
+  // 面板打开不再抑制悬停摸头：刚在角色助手配完特效滑过头应立即冒爱心验证，
+  // 旧抑制让 kaiwen 以为滑过头爱心没了（interact.28）。预览/提醒等硬状态仍抑制。
   return true;
 }
 
@@ -332,4 +344,21 @@ export function planInteractReturn(existing, currentAct, slotAct, remain) {
     remain: (Number.isFinite(r) && r > 0 && r < 3600) ? r : 4,
     played: slotAct,
   };
+}
+
+// 互动统计快照合并：同日各字段取大不回退（旧落盘快照不得覆盖面板已显示的新值）；
+// 跨天接受新日（清零是合法的）。total 为累计陪伴，跨天也不回退。
+export function mergeStatSnapshot(cur, next) {
+  const c = cur && typeof cur === 'object' ? cur : {};
+  const n = next && typeof next === 'object' ? next : {};
+  const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  if (n.date && c.date && n.date !== c.date) {
+    return { ...c, ...n, total: Math.max(num(c.total), num(n.total)) };
+  }
+  const out = { ...c, ...n };
+  for (const k of ['secs', 'keys', 'touch', 'poke', 'pet', 'press', 'cry', 'total']) {
+    out[k] = Math.max(num(c[k]), num(n[k]));
+  }
+  if (!out.date) out.date = c.date || '';
+  return out;
 }

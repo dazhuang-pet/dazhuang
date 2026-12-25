@@ -727,6 +727,25 @@ dialog.modal-dialog::backdrop {
   gap: 6px;
 }
 
+/* 编辑动作：闭眼帧 / 投掷物 / 投掷飞行时长三项一行三列 */
+.form-grid.act-asset-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.act-asset-row .form-field { min-width: 0; }
+.act-asset-row label { min-height: 32px; line-height: 1.35; }
+.act-asset-btns { display: flex; gap: 6px; min-width: 0; }
+.act-asset-row .btn.sm, .act-asset-row .input { height: 32px; }
+.act-asset-row .input { padding-top: 4px; padding-bottom: 4px; }
+.act-asset-btns .btn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.act-asset-info {
+  margin: 2px 0 0; min-height: 16px; max-width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+@media (max-width: 520px) {
+  .form-grid, .form-grid.act-asset-row { grid-template-columns: minmax(0, 1fr); }
+  .act-asset-row label { min-height: 0; }
+  .binding-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 .binding-opt {
   display: flex;
   align-items: center;

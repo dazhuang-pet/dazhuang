@@ -165,3 +165,23 @@ export function applyMicroRegionToCanvas(ctx, canvasW, canvasH, {
   });
   ctx.putImageData(new ImageData(out, aw, ah), ax0, ay0);
 }
+
+/**
+ * 微动 warp 帧预算：按选区面积轮转分配，超预算的选区本帧跳过（下一帧轮到），
+ * 保证选区再多单帧逐像素耗时有界、人物底图始终先画不被拖没。
+ * areas: 各选区像素面积；返回本帧允许 warp 的下标集合。
+ */
+export const MICRO_WARP_PIXEL_BUDGET = 900000;
+export function planMicroWarpBudget(areas, budget = MICRO_WARP_PIXEL_BUDGET, startIdx = 0) {
+  const n = Array.isArray(areas) ? areas.length : 0;
+  const allow = new Set();
+  if (!n) return allow;
+  let used = 0;
+  for (let k = 0; k < n; k++) {
+    const i = (((startIdx + k) % n) + n) % n;
+    const a = Math.max(0, Number(areas[i]) || 0);
+    if (allow.size && used + a > budget) continue;
+    allow.add(i); used += a;
+  }
+  return allow;
+}

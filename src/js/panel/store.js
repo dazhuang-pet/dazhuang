@@ -400,6 +400,7 @@ export async function render() {
   if (!PS.cfg) return;
   // 离开互动页（或重绘）时停掉统计轮询，避免后台一直回读配置
   if (PS.statSyncTimer) { clearInterval(PS.statSyncTimer); PS.statSyncTimer = null; }
+  if (PS.statSyncOff) { PS.statSyncOff(); PS.statSyncOff = null; }
   if (PS.endHoverPreview) PS.endHoverPreview();
   PS.endHoverPreview = null;
   // 保留当前滚动位置，取消所有设置项点击重绘后自动返回顶端的行为

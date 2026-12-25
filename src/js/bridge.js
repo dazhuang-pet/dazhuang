@@ -432,7 +432,7 @@ export const bridge = {
   // 飞袜窗口来源仲裁（M17）：sock_start 由 Rust 按调用窗口 label 记录
   // owner 并返回代次 gen；本窗口记住自己的 gen，sockHide 带 gen，
   // 别的桌宠的飞袜在飞时，本窗口的取消/收尾不会误关它。
-  async sockStart(x0, y0, tx, ty, scale, skin, spriteOrSockBlack = '', maybeSpriteUrl = '') {
+  async sockStart(x0, y0, tx, ty, scale, skin, spriteOrSockBlack = '', maybeSpriteUrl = '', flyDur = null) {
     if (!hasTauri) return null;
     const spriteUrls = (Array.isArray(spriteOrSockBlack) ? spriteOrSockBlack
       : (typeof spriteOrSockBlack === 'string' && spriteOrSockBlack ? [spriteOrSockBlack]
@@ -441,7 +441,7 @@ export const bridge = {
       .filter(u => typeof u === 'string' && u);
     const seq = (this._sockReqSeq = (this._sockReqSeq || 0) + 1);
     const req = TAURI.core.invoke('sock_start',
-      { x0, y0, tx, ty, scale, skin, spriteUrl: spriteUrls[0] || null, spriteUrls });
+      { x0, y0, tx, ty, scale, skin, spriteUrl: spriteUrls[0] || null, spriteUrls, flyDur: Number.isFinite(Number(flyDur)) && Number(flyDur) > 0 ? Number(flyDur) : null });
     this._sockStartReq = req; // sockHide 先等它落定，拿到本轮 gen 再 hide
     try {
       const gen = await req;

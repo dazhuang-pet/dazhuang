@@ -4,7 +4,7 @@ import { fmtDuration, loadConfig } from '../config.js';
 import { PS, esc, toast, scheduleSave, saveNow, switchHtml, openModalDialog, save } from './store.js';
 import {
   INTERACT_LINE_CATS, INTERACT_LINE_LABELS, INTERACT_ACTION_SLOTS,
-  normalizeInteractConfig, normalizeLineList, effectiveInteractLines,
+  normalizeInteractConfig, normalizeLineList, effectiveInteractLines, mergeStatSnapshot,
 } from '../shared/interact_logic.js';
 
 const SLOT_LABELS = {
@@ -18,7 +18,10 @@ const SWITCH_ROWS = [
   ['pet', '摸头', '在头部往复抚摸冒爱心（桌面悬停划过也算）'],
   ['escalate', '连戳升级', '短时间连戳先警告、再哭；关闭后连戳只按单戳反馈'],
   ['bubble', '台词气泡', '关闭后只做动作和特效，不弹文字'],
-  ['particles', '爱心 / 泪珠特效', '关闭后摸头不冒爱心、哭不掉泪珠'],
+  ['particles', '爱心 / 泪珠特效', '关闭后摸头不冒爱心、哭不掉泪珠（粒子与角色助手选区一起关）'],
+  ['fxEmotion', '情绪特效', '脸红、青筋、怒气蒸汽、问号、惊叹号；每个选区何时触发在角色助手「特效」页设'],
+  ['fxAmbient', '氛围特效', '雪花、落叶、樱花、星星闪烁、光晕、呼吸气泡'],
+  ['fxFeedback', '反馈特效', '点击波纹、落地弹跳圈、拖拽残影'],
 ];
 
 function cfg() {
@@ -35,21 +38,20 @@ function lineSource(cat) {
 }
 
 /**
- * 安卓端互动统计实时刷新：设置页与桌宠是两个独立 WebView，桌宠的统计变化没有事件
- * 回传到面板，原先只有打开面板时读一次，之后一直不变。这里每 2s 回读一次配置里的
- * 统计段，只更新数字、不整页重绘（避免打断开关与输入框）；同时写回 PS.cfg.stat，
- * 防止面板随后保存时把旧统计覆盖回去。定时器在 store.render 里统一清理。
+ * 互动统计实时刷新：面板与桌宠是两个独立窗口，统计变化没有事件回传，
+ * 原先只有打开面板时读一次。桌面：面板打开期间每 1s 发 stat-request，
+ * 主宠回 pet-stat 当前值（落盘是 20s 一次，只回读配置会跳变）；安卓：
+ * 每 2s 回读配置统计段。只更新数字不整页重绘；合并取大不回退，并写回
+ * PS.cfg.stat 防面板保存覆盖。定时器/监听在 store.render 统一清理，
+ * 面板关闭/切页不常驻。
  */
 function startStatSync(scope) {
-  if (!bridge.isAndroid()) return;
   if (PS.statSyncTimer) clearInterval(PS.statSyncTimer);
-  PS.statSyncTimer = setInterval(async () => {
-    if (PS.page !== 'interact' || document.hidden) return;
-    let next;
-    try { next = loadConfig(await bridge.loadConfig(), []); } catch (e) { return; }
-    if (!next || !next.stat) return;
-    PS.cfg.stat = next.stat;
-    const st = next.stat;
+  if (PS.statSyncOff) { PS.statSyncOff(); PS.statSyncOff = null; }
+  const applyStat = next => {
+    if (!next || PS.page !== 'interact') return;
+    const st = mergeStatSnapshot(PS.cfg.stat, next);
+    PS.cfg.stat = st;
     const values = {
       secs: fmtDuration(st.secs || 0),
       keys: String(st.keys | 0), touch: String(st.touch | 0),
@@ -60,7 +62,21 @@ function startStatSync(scope) {
       const el = scope.querySelector(`[data-stat="${k}"]`);
       if (el && el.textContent !== v) el.textContent = v;
     }
-  }, 2000);
+  };
+  if (bridge.isAndroid()) {
+    PS.statSyncTimer = setInterval(async () => {
+      if (PS.page !== 'interact' || document.hidden) return;
+      try { applyStat(loadConfig(await bridge.loadConfig(), []).stat); } catch (e) { /* 下轮再试 */ }
+    }, 2000);
+    return;
+  }
+  PS.statSyncOff = bridge.on('pet-stat', applyStat);
+  const ask = () => {
+    if (PS.page !== 'interact' || document.hidden) return;
+    bridge.emit('panel-cmd', { cmd: 'stat-request' }).catch(() => {});
+  };
+  ask();
+  PS.statSyncTimer = setInterval(ask, 1000);
 }
 
 export function renderInteract() {
@@ -168,6 +184,7 @@ export function renderInteract() {
           <li><b>不打扰</b>：提醒举牌、打字、听歌、拖拽抛飞、贴边偷看、隐藏时互动自动让路；额外的大壮不响应戳头互动，只有本体跟你玩。</li>
           <li><b>多只大壮</b>：同屏多只时，右键、按住身体呼出圆环、长按开设置点任意一只都可以，菜单作用于全局设置；各只的动作与皮肤尽量不重复。</li>
           <li><b>互动统计</b>：今日陪伴、敲键与摸头次数在本页顶部查看。</li>
+          <li><b>特效触发</b>：角色助手「特效」页每个特效可选常开一直显示，或摸头/戳头/连戳警告/哭/点击/落地/拖拽/提醒/犯困/听歌/打字时才显示（青筋默认警告时、脸红默认摸头时、雪花默认常开）。本页开关管全局启用，关掉后对应特效不播、打开恢复，选区触发配置不丢。</li>
         </ul>`,
           footHtml: '<button type="button" class="btn primary" id="ia-guide-ok" autofocus>知道了</button>',
           onMount(dlg) {

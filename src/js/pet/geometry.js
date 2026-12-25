@@ -18,6 +18,7 @@ export function fallbackMonitor() {
 
 export function updateLayoutMeta(lay) {
   if (!lay) return;
+  S.layoutAt = Date.now();
   if (Array.isArray(lay.monitors) && lay.monitors.length) S.monitors = lay.monitors;
   if (lay.work) S.work = lay.work;
   // 拖拽/抛飞/滑行/偷看/演出/圆环期间不采纳轮询 scale，防 coordScale 被

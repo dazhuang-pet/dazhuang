@@ -956,7 +956,7 @@ await test('回归测试：多帧 WebP 预览跟随显示尺寸、文案改名�
   assert.ok(calHtml.includes('id="inSLabel">显示尺寸（全部帧）</span>') && !calHtml.includes('>体型 s<'),
     'calibrator.html 必须将「体型 s」改名为「显示尺寸」');
   const actPageSrc = fs.readFileSync(path.join(root, 'src/js/panel/page_actions.js'), 'utf8');
-  assert.ok(actPageSrc.includes('显示尺寸（0.01 ~ 20）'), 'page_actions.js 应同步改名为「显示尺寸」');
+  assert.ok(!actPageSrc.includes('显示尺寸（0.01 ~ 20）') && actPageSrc.includes('显示尺寸与锚点在角色助手中调整'), 'page_actions.js 显示尺寸已移角色助手（interact.25）');
 
   // 桌面端 Rust 与安卓端 Kotlin 断点续传守卫
   const rustUpdater = fs.readFileSync(path.join(root, 'src-tauri/src/updater.rs'), 'utf8');
@@ -1762,7 +1762,7 @@ await test('Dev.37 统一微动特效架构：移除独立 FX 面板、7 种特�
   for (const m of ['sway', 'nod', 'rotate', 'breath', 'scratch', 'zzz', 'dizzy', 'typingBubbles', 'notes', 'dust', 'board']) {
     assert.ok(html.includes(`value="${m}"`), `#microMode 缺少选项 ${m}`);
   }
-  assert.ok(microFx.MICRO_FX_MODES.length === 9, 'MICRO_FX_MODES 应包含 9 种特效（含冒爱心/点击出汗）');
+  assert.ok(microFx.MICRO_FX_MODES.length === 24, 'MICRO_FX_MODES 应包含 24 种特效（旧9+新15）');
 
   // 3) P0 Bug #1: handleGlobalPointerUp 先保存 inter 再清理并提交 finishBoxCreate
   assert.ok(!/window\.addEventListener\('pointerup',\s*ev\s*=>\s*clearTransientPointerDrags\(ev\)\)/.test(mainSrc),
@@ -1902,9 +1902,9 @@ await test('Dev.38: 运行时 FX 无双重偏移且复用 _mapImageNormBox、触
   assert.ok(!fxSection.includes('this._drawBubbles('), '不得残留旧版 _drawBubbles 兜底');
   assert.ok(!fxSection.includes('this._drawBoard('), '不得残留旧版 _drawBoard 兜底');
   assert.ok(!fxSection.includes('this._drawFx('), '不得残留旧版 _drawFx 兜底');
-  assert.ok(fxSection.includes('let active = r.alwaysOn === true;'));
-  assert.ok(fxSection.includes("else if (r.mode === 'dizzy') active = hasDizzy;"));
-  assert.ok(fxSection.includes("else if (r.mode === 'dust') active = hasDust;"));
+  assert.ok(fxSection.includes('fxRegionActive(r, fxState, this.fxSwitches)'), 'interact.27 触发判定统一走 fxRegionActive（含 alwaysOn legacy）');
+  assert.ok(engSrc.includes('dizzy: (Number(this.dizzy) > 0.02)'), 'dizzy legacy 信号保留');
+  assert.ok(engSrc.includes("dust: Array.isArray(this.fx)"), 'dust legacy 信号保留');
 
   // 3) SIZE_MIN=10、DEFAULT_SIZE=35 及小尺寸 visibleNeed 不超过本体 72%
   assert.equal(cfgMod.SIZE_MIN, 10);
@@ -2109,8 +2109,8 @@ await test('Dev.41: isMicro* 全量导入检查、编辑器/运行态一致性�
     'calibrator/geometry.js effectiveMicroMotionCfg 必须优先返回 character.json 的显式 mm.regions');
 
   const engSrc = fs.readFileSync(path.join(root, 'src/js/engine/engine.js'), 'utf8');
-  assert.ok(engSrc.includes("if (r.mode === 'zzz') active = this.zzzEnabled !== false;"),
-    'engine.js zzz 微动模式必须受 this.zzzEnabled 开关控制');
+  assert.ok(engSrc.includes('zzz: this.zzzEnabled !== false'),
+    'engine.js zzz legacy 信号必须受 this.zzzEnabled 开关控制');
   assert.ok(!engSrc.includes('eff.shyScratch') && !engSrc.includes('eff.zzz'),
     'engine.js 不得残留旧版 eff.shyScratch 或 eff.zzz 检查');
 
@@ -2156,7 +2156,7 @@ await test('Dev.41: isMicro* 全量导入检查、编辑器/运行态一致性�
   // 验证 microRegionsOf 逻辑无未定义引用：将 geometry.js 的 microRegionsOf 抽取验证或直接动态执行
   const fnMatch = geoSrc.match(/export function microRegionsOf\(cfg\)\s*\{[\s\S]*?\n\}/);
   assert.ok(fnMatch, '未找到 microRegionsOf');
-  const microRegionsOf = new Function('isMicroTriggeredFxMode', `return (${fnMatch[0].replace(/^export\s+/, '')})`)(fxMod.isMicroTriggeredFxMode);
+  const microRegionsOf = new Function('isMicroTriggeredFxMode', 'isMicroFxMode', 'isFxTrigger', `return (${fnMatch[0].replace(/^export\s+/, '')})`)(fxMod.isMicroTriggeredFxMode, fxMod.isMicroFxMode, fxMod.isFxTrigger);
   const parsed = microRegionsOf({
     regions: [
       { mode: 'typingBubbles', alwaysOn: true, amp: 8, period: 1.2, box: [0.1, 0.4, 0.9, 0.6] },
@@ -2165,7 +2165,7 @@ await test('Dev.41: isMicro* 全量导入检查、编辑器/运行态一致性�
   });
   assert.equal(parsed.length, 2);
   assert.equal(parsed[0].alwaysOn, true, '触发型 FX 必须保留 alwaysOn');
-  assert.equal('alwaysOn' in parsed[1], false, '非触发型 zzz 不得保留 alwaysOn');
+  assert.equal(parsed[1].alwaysOn, true, 'interact.27 起全部特效可配触发，zzz 保留 alwaysOn');
 });
 
 
@@ -2196,7 +2196,7 @@ test('Dev.42: 微动/特效默认作用于动作所有帧（移除 blink.frameKe
     return m[0].replace(/^export\s+/, '');
   };
   const api = new Function(
-    'CS', 'variantOverride', 'isMicroTriggeredFxMode', 'isBuiltinDazhuang', 'currentFrameKey',
+    'CS', 'variantOverride', 'isMicroTriggeredFxMode', 'isMicroFxMode', 'isFxTrigger', 'isBuiltinDazhuang', 'currentFrameKey',
     'MICRO_MOTION_BY_SKIN', 'MICRO_MOTION', 'legacySharedApplies', 'isLegacySharedEdit',
     [
       extractFn('effectiveMicroMotionCfg'),
@@ -2207,7 +2207,7 @@ test('Dev.42: 微动/特效默认作用于动作所有帧（移除 blink.frameKe
       'return { effectiveMicroMotionCfg, microRegionsOf, isMicroPerFrameMode, setMicroPerFrameMode, ensureEditableMicroCfg };'
     ].join('\n')
   )(
-    mockCS, makeOv, fxMod.isMicroTriggeredFxMode, () => false, () => null,
+    mockCS, makeOv, fxMod.isMicroTriggeredFxMode, fxMod.isMicroFxMode, fxMod.isFxTrigger, () => false, () => null,
     {}, {}, () => true, () => false
   );
 
@@ -2252,8 +2252,8 @@ test('Dev.42: 微动/特效默认作用于动作所有帧（移除 blink.frameKe
   assert.equal(api.effectiveMicroMotionCfg(act, 2).regions.length, 3);
 
   // 4) 新增提醒牌（board）选区时默认 alwaysOn: true，其他模式不变
-  assert.ok(mainSrc.includes("newMode === 'board' ? true :"),
-    'finishBoxCreate 新增提醒牌 (board) 选区必须默认 alwaysOn: true');
+  assert.equal(fxMod.defaultFxTrigger('board'), 'always',
+    'finishBoxCreate 新增提醒牌 (board) 选区必须默认常开（trigger=always/alwaysOn=true）');
 });
 
 

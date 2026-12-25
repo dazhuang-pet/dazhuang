@@ -5,7 +5,7 @@ import { sourceToCanvas, computeOpaqueBounds, computeAutoFit, analyzeBackground,
 import { mirrorFrameTransform, normDeg } from '../shared/math.js';
 import { computeSyncedAnchorParams, computeSyncedFrameParams, resolveFrameCoordIdx } from '../shared/frame_layout.js';
 import { MAX_EYE_BOXES, MAX_EYE_GROUPS, eyeBoxGroup, nextAutoEyeGroup } from '../eyes.js';
-import { isMicroFxMode, isMicroTriggeredFxMode } from '../shared/micro_fx.js';
+import { defaultFxTrigger, isFxTrigger, isMicroFxMode, } from '../shared/micro_fx.js';
 import { CS, IMAGE_EXT_RE, assetKey, clamp, editedAssets, effectiveFrameDur, escHtml, effectiveFrameFile, effectiveFrameParams, effectiveGrabPoint, ensureWritableFrameParams, frameKey, frameMatteMap, hexToRgb, isMultiVariantSpec, mediaCache, pendingDeleteAssets, pendingRawBlobs, rawSourceBackup, registry, resolveDiskRelPath, rgbToHex, sanitizeId, sessionChars, setBlobMapUrl, setToast, setWritableGrabPoint, syncSkinFramesDelete, variantOverride , $ , refreshLivePetScale } from './state.js';
 import { buildSpecFromVirtualFiles } from './importer.js';
 import { RUNTIME_PROXY_SIZE, RUNTIME_SAFE_PAD, applyMatteToFrame, blobUrlFromBytes, bumpMattePreview, canvasToRuntimeProxyBytes, ensureExpandedGifFrames, ensurePngExt, ensureWebpExt, getActionMedia, getMatteConfigForFrame, getRawActionMedia, loadMatteStateForCurrentFrame, normalizeToRuntimeProxy, normalizeUploadedStaticProxy, syncMatteControlsUI, syncMatteStatusBadge, transcodeBytesToWebp } from './media.js';
@@ -516,8 +516,12 @@ export async function finishBoxCreate(drag) {
     if (drag.mode === 'fx' ? !isMicroFxMode(newMode) : isMicroFxMode(newMode)) {
       newMode = drag.mode === 'fx' ? 'scratch' : 'sway';
     }
+    const newTrigger = isMicroFxMode(newMode)
+      ? (($('chkMicroAlwaysOn') && $('chkMicroAlwaysOn').checked) ? 'always'
+        : (($('fxTrigger') && isFxTrigger($('fxTrigger').value) && uiMode === newMode)
+          ? $('fxTrigger').value : defaultFxTrigger(newMode))) : null;
     slot.regions.push({ enabled: true, mode: newMode,
-      ...(isMicroTriggeredFxMode(newMode) ? { alwaysOn: newMode === 'board' ? true : ($('chkMicroAlwaysOn') ? !!$('chkMicroAlwaysOn').checked : false) } : {}),
+      ...(newTrigger ? { trigger: newTrigger, alwaysOn: newTrigger === 'always' } : {}),
       amp: clamp(Number($('microAmp')?.value) || prevReg.amp || slot.amp || 6, 0.5, 200),
       period: clamp(Number($('microPeriod')?.value) || prevReg.period || slot.period || 3, 0.3, 30), angle: boxAngle,
       box: [Math.round((x0 / mf.w) * 1000) / 1000, Math.round((y0 / mf.h) * 1000) / 1000,
@@ -1972,8 +1976,18 @@ if ($('btnResetBuiltin')) {
     });
   };
 }
-for (const id of ['chkMicroOn', 'microMode', 'microAmp', 'microPeriod', 'chkMicroAlwaysOn']) {
-  $(id).addEventListener('change', () => applyMicroInputs('micro'));
+for (const id of ['chkMicroOn', 'microMode', 'microAmp', 'microPeriod', 'chkMicroAlwaysOn', 'fxTrigger']) {
+  $(id).addEventListener('change', () => {
+    // 常开勾选是触发下拉的快捷方式：先同步下拉再保存，避免下拉旧值覆盖勾选
+    if (id === 'chkMicroAlwaysOn' && $('fxTrigger')) {
+      if ($('chkMicroAlwaysOn').checked) $('fxTrigger').value = 'always';
+      else if ($('fxTrigger').value === 'always') {
+        const d = defaultFxTrigger($('microMode') ? $('microMode').value : '');
+        $('fxTrigger').value = d === 'always' ? 'pet' : d;
+      }
+    }
+    applyMicroInputs('micro');
+  });
 }
 if ($('chkMicroPerFrame')) {
   $('chkMicroPerFrame').addEventListener('change', () => {
@@ -2064,6 +2078,20 @@ $('btnGhost').onclick = () => {
   $('btnGhost').classList.toggle('active', CS.ghostOn);
   drawSeatPreview();
 };
+// 帧间隔在助手预览旁实时调试：改值即改当前动作 frameDur，预览循环下一帧
+// 按新节奏播放（pickAnimFrame 读 act.frameDur），并走自动保存落盘
+if ($('inFrameDur')) {
+  $('inFrameDur').addEventListener('input', () => {
+    const act = CS.curSpec && CS.curSpec.actionMap.get(CS.curActId);
+    const v = parseFloat($('inFrameDur').value);
+    if (!act || !Number.isFinite(v) || v <= 0) return;
+    act.frameDur = Math.min(5, Math.max(0.02, v));
+    act.userEdited = true;
+    if ($('apFrameDur')) $('apFrameDur').value = String(act.frameDur);
+    drawSeatPreview();
+    markDirtyAndScheduleAutoSave({ historyKey: 'frame_dur' });
+  });
+}
 $('btnAnim').onclick = () => {
   CS.animOn = !CS.animOn;
   $('btnAnim').classList.toggle('active', CS.animOn);

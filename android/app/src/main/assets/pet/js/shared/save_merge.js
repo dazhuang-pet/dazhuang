@@ -8,7 +8,7 @@ export const PANEL_PET_FIELDS = [
   'autostart', 'backlight', 'music_peak', 'right_click',
   'key_log', 'pin_topmost', 'beta_update',
   'taskbar_guard', 'zzz', 'snap_edge', 'peek_folder', 'ring_menu', 'shot_enabled', 'shot_key',
-  'summon_menu', 'instances', 'inst_collide', 'proxy_mode', 'proxy_url', 'char_order',
+  'summon_menu', 'instances', 'inst_collide', 'perf_mode', 'proxy_mode', 'proxy_url', 'char_order',
   'switch_min', 'switch_max', 'frame_speed', 'sign_phrases', 'interact',
   // 角色维度字段（此前未进 keep 清单，播放节奏保存实际丢失，一并纳入）
   'variant_order', 'hip', 'sock_black', 'action_dur', 'action_dwell', 'action_weight',

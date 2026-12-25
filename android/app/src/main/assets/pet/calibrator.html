@@ -1340,6 +1340,9 @@
       <div class="toolbar-group" id="seatOpts">
         <button id="btnGhost" class="active">叠影对比</button>
         <button id="btnAnim" class="active">播放动画</button>
+        <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px" title="默认帧间隔（秒，越小越快）：改值预览节奏即时变化">帧间隔
+          <input type="number" id="inFrameDur" min="0.02" max="5" step="0.02" value="0.24" style="width:58px">
+        </label>
         <button id="btnCycle">轮播</button>
       </div>
       <div class="toolbar-group">
@@ -1427,10 +1430,42 @@
               <option value="board">提醒牌</option>
               <option value="hearts">冒爱心</option>
               <option value="sweat">点击出汗</option>
+              <option value="vein">青筋</option>
+              <option value="blush">脸红</option>
+              <option value="tears">泪珠</option>
+              <option value="steam">怒气蒸汽</option>
+              <option value="snow">雪花</option>
+              <option value="leaves">落叶</option>
+              <option value="sakura">樱花</option>
+              <option value="sparkle">星星闪烁</option>
+              <option value="breathBubble">呼吸气泡</option>
+              <option value="halo">光晕</option>
+              <option value="ripple">点击波纹</option>
+              <option value="landRing">落地弹跳圈</option>
+              <option value="ghost">拖拽残影</option>
+              <option value="exclaim">惊叹号</option>
+              <option value="question">问号</option>
             </select>
             <span class="prop-label">幅度</span><input type="number" id="microAmp" class="num-xs" min="0.5" max="200" step="0.5" value="6">
             <span class="prop-label">周期</span><input type="number" id="microPeriod" class="num-xs" min="0.3" max="30" step="0.1" value="3"><span>s</span>
             <label class="field" title="开启后播放该动作时直接播放此特效，不受设备/触发状态限制"><input type="checkbox" id="chkMicroAlwaysOn"> 常开</label>
+            <span class="prop-label" id="fxTriggerLabel">触发</span>
+            <select id="fxTrigger" title="特效何时显示：常开一直显示，或摸头/戳头/连戳警告/哭/点击/落地/拖拽/提醒/犯困/听歌/打字等情况下才显示">
+              <option value="always">常开（一直显示）</option>
+              <option value="pet">摸头时</option>
+              <option value="poke">戳头时</option>
+              <option value="press">按压时</option>
+              <option value="warn">连戳警告时</option>
+              <option value="cry">哭时</option>
+              <option value="body">戳身体时</option>
+              <option value="click">点击时</option>
+              <option value="land">落地时</option>
+              <option value="drag">拖拽时</option>
+              <option value="remind">提醒时</option>
+              <option value="doze">犯困时</option>
+              <option value="music">听歌时</option>
+              <option value="typing">打字时</option>
+            </select>
             <label class="field" title="开启后微动与特效仅作用于当前帧；默认关闭并作用于当前动作所有帧"><input type="checkbox" id="chkMicroPerFrame"> 仅当前帧</label>
             <button id="btnClearMicro" title="清除当前动作的微动区域">清除微动</button>
           </div>
@@ -1549,6 +1584,7 @@
             <button id="apBtnPickProj">选道具图…</button>
             <button id="apBtnClearProj">清除</button>
             <span>发射帧</span><input type="number" id="apProjLaunch" min="0" step="1" style="width:52px" value="0">
+            <span>飞行秒</span><input type="number" id="apProjFlyDur" min="0" step="0.05" style="width:58px" value="0.5" title="投掷物飞行时长（秒，越小越快）">
           </div>
           <span id="apProjInfo" style="font-size:11px;color:var(--muted)">无</span>
         </div>

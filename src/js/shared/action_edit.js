@@ -6,6 +6,13 @@
 //    未改字段（含 refSize/眼睛/微动/未知字段）逐值保留；
 // 3) 锚点/s 改动写回它读自的槽位（有 ov 写 ov，无 ov 写基础帧），
 //    未改动不触碰任何槽位——只勾绑定保存绝不偏移锚点。
+// 投掷物飞行时长（秒）：越小越快。老包无此字段用默认 0.5（旧写死值），手感不变
+export const PROJ_FLY_DUR_DEFAULT = 0.5;
+// 不设人为上限：用户填多少是多少，只防非正数/NaN/Infinity 无效值
+export function normalizeProjFlyDur(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : PROJ_FLY_DUR_DEFAULT;
+}
 const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 const num = v => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : null);
 
@@ -32,6 +39,7 @@ export function effectiveActionEditFields(act, variant) {
     ax: pick('ax'), ay: pick('ay'), s: pick('s'),
     closedFile: closedFile || '',
     projectileFile: (proj && proj.file) || '',
+    projectileFlyDur: normalizeProjFlyDur(proj && proj.flyDur),
     hasOverride: !!ov,
   };
 }
@@ -51,14 +59,20 @@ export function buildActionEditSave({ existingAct, rawAction, variant, edits }) 
     if (!base.skinOverrides) delete base.skinOverrides;
   }
   const eff = isNew
-    ? { ax: null, ay: null, s: null, closedFile: '', projectileFile: '', hasOverride: false }
+    ? { ax: null, ay: null, s: null, closedFile: '', projectileFile: '', projectileFlyDur: PROJ_FLY_DUR_DEFAULT, hasOverride: false }
     : effectiveActionEditFields(existingAct, variant);
 
   base.id = edits.id;
   base.label = edits.label;
   base.category = edits.category;
   base.playback = edits.playback;
-  base.frameDur = Math.min(5, Math.max(0.02, Number(edits.frameDur) || 0.24));
+  // 帧间隔归角色助手（实时预览）；弹窗 edits 不带 frameDur 时逐值保留，
+  // 新动作无值给默认 0.24。带值时（旧调用/测试）仍按钳制应用。
+  if (edits.frameDur !== undefined) {
+    base.frameDur = Math.min(5, Math.max(0.02, Number(edits.frameDur) || 0.24));
+  } else if (!Number.isFinite(Number(base.frameDur)) || Number(base.frameDur) <= 0) {
+    base.frameDur = 0.24;
+  }
   if (!Array.isArray(base.dwell) || base.dwell.length < 2) base.dwell = [8, 18];
 
   // frames：同文件逐字段保留（含 refSize/noLegacyRef/proxySize/rot/flip/dur）；
@@ -78,11 +92,13 @@ export function buildActionEditSave({ existingAct, rawAction, variant, edits }) 
 
   // 锚点/s：仅用户改动时写回读自的槽位；写 ov 时先补齐未改项的有效值，
   // 避免局部覆盖让其余两项回落基础值漂移（与角色助手 ensureWritable 同口径）
+  // 显示尺寸/锚点归角色助手；弹窗 edits 不带 ax/ay/s 时不触碰任何槽位
+  const anchorProvided = edits.ax !== undefined || edits.ay !== undefined || edits.s !== undefined;
   const ax = num(edits.ax), ay = num(edits.ay);
   const sRaw = num(edits.s);
   const s = sRaw !== null && sRaw > 0 ? Math.min(20, Math.max(0.01, sRaw)) : null;
-  const anchorChanged = ax !== eff.ax || ay !== eff.ay || s !== eff.s;
-  if (isNew) {
+  const anchorChanged = anchorProvided && (ax !== eff.ax || ay !== eff.ay || s !== eff.s);
+  if (isNew && anchorProvided) {
     const f0 = base.frames[0] || (base.frames[0] = { file: sources[0] || '' });
     if (ax !== null) f0.ax = Math.round(ax);
     if (ay !== null) f0.ay = Math.round(ay);
@@ -132,12 +148,14 @@ export function buildActionEditSave({ existingAct, rawAction, variant, edits }) 
 
   // 投掷物：未改不动；改/清写读自的槽位并保留 launchFrame/origin
   const projFile = edits.projectileSource || '';
-  if (projFile !== (eff.projectileFile || '')) {
+  const projFlyDur = edits.projectileFlyDur === undefined
+    ? eff.projectileFlyDur : normalizeProjFlyDur(edits.projectileFlyDur);
+  if (projFile !== (eff.projectileFile || '') || (projFile && projFlyDur !== eff.projectileFlyDur)) {
     const ov = eff.hasOverride && base.skinOverrides ? base.skinOverrides[variant] : null;
     const hasOvProj = !!(ov && Object.prototype.hasOwnProperty.call(ov, 'projectile'));
     if (projFile) {
       const prev = (hasOvProj ? ov.projectile : base.projectile) || {};
-      const next = { ...clone(prev), file: projFile };
+      const next = { ...clone(prev), file: projFile, flyDur: projFlyDur };
       if (hasOvProj) ov.projectile = next; else base.projectile = next;
     } else if (hasOvProj) {
       ov.projectile = null;
