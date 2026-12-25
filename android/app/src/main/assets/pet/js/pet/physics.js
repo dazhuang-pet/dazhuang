@@ -375,7 +375,9 @@ export function activateDragMotion(t = now(), cursor = null) {
   const dragAct = engine.resolveBinding('drag');
   // 切换拎起姿态关闭交叉淡入，消除待机与旋转挣扎姿态重影导致的左右闪烁
   if (!S.remind && dragAct) engine.setAction(dragAct, t, { dwell: 1e9, dur: 0 });
-  syncDragSpinPad(true, cursor ? { cursor } : {});
+  // 移动端禁止拖拽旋转外扩：扩窗会让悬浮窗在拖拽中反复改尺寸/位置（实机表现为人物
+  // 甩到手指之外、满屏乱跑），与「拖拽全程窗口尺寸不变」的移动端约束冲突
+  if (bridge.isDesktop()) syncDragSpinPad(true, cursor ? { cursor } : {});
   return true;
 }
 
@@ -395,8 +397,9 @@ export function onPointerDown(e) {
     }
     S.clipText = '';
   }
-  // 仅在角色真实非透明像素范围内允许抓起；落在透明留白或气泡外缘时直接忽略
-  if (bridge.isDesktop() && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)
+  // 只在人物真实非透明像素范围内允许抓起：落在透明留白或气泡外缘时直接忽略。
+  // 桌面与安卓统一：安卓没有像素级穿透 API，至少让透明区域不眨眼、不出台词、不起拖拽
+  if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)
     && !engine.isOpaqueAtClient(e.clientX, e.clientY)) {
     return;
   }
@@ -410,8 +413,14 @@ export function onPointerDown(e) {
   const rt0Fresh = !!(rt0Raw && rt0Raw.down !== false && Number.isFinite(rt0Raw.x) && Number.isFinite(rt0Raw.y)
     && (!rt0Raw.ts || Math.abs(Date.now() - rt0Raw.ts) < 300));
   const rt0 = rt0Fresh ? rt0Raw : null;
-  const ptX0 = rt0 ? rt0.x : e.screenX;
-  const ptY0 = rt0 ? rt0.y : e.screenY;
+  // 拖拽基准（屏幕坐标）：优先用「画布原点 + 画布内坐标」推导。
+  // rawTouch 在按下瞬间可能还是上一次手势的残留值，拿它当基准会让整段位移整体错位
+  // （表现：下方拖拽人物跳到上方、右边拖到左边）。之后每一帧的增量仍用 rawTouch，
+  // 它不受窗口移动影响，不会和窗口位置形成反馈回路（clientX 会，导致抖动/拉不动）。
+  const ptX0 = Number.isFinite(e.clientX) ? S.x + e.clientX
+    : (rt0 ? rt0.x : e.screenX);
+  const ptY0 = Number.isFinite(e.clientY) ? S.y + e.clientY
+    : (rt0 ? rt0.y : e.screenY);
   startHold(e.clientX, e.clientY, ptX0, ptY0);
   S.cfg.stat.touch = (S.cfg.stat.touch || 0) + 1;
   S.dirty = true;
@@ -476,8 +485,10 @@ export function onPointerDown(e) {
   } else {
     S.dragGrab = {
       startX: S.x, startY: S.y,
+      // 画布内坐标只作 rawTouch 不可用时的兜底基准（screenX/Y 已由它换算成屏幕坐标）
+      clientX: Number.isFinite(e.clientX) ? e.clientX : 0,
+      clientY: Number.isFinite(e.clientY) ? e.clientY : 0,
       screenX: ptX0, screenY: ptY0,
-      useRawTouch: !!(rt0 && Number.isFinite(rt0.x)),
       wasPhys,
       moved: false
     };
@@ -503,13 +514,19 @@ export function onPointerMove(e) {
     && e.pointerId !== S.dragPointerId) return;
   if (S.dragging) interactPointerMove(e);
   // 移动端优先用原生 rawTouch，但只在帧间隔内合并窗口更新，避免每条 touchmove 阻塞动画
-  const rt = (!bridge.isDesktop() && S.dragGrab && S.dragGrab.useRawTouch) ? bridge.getRawTouch() : null;
+  const rt = (!bridge.isDesktop() && S.dragGrab) ? bridge.getRawTouch() : null;
   if (rt && rt.down === false && S.dragging) {
     onPointerUp();
     return;
   }
-  const curX = (rt && Number.isFinite(rt.x)) ? rt.x : (Number.isFinite(e.screenX) ? e.screenX : e.clientX);
-  const curY = (rt && Number.isFinite(rt.y)) ? rt.y : (Number.isFinite(e.screenY) ? e.screenY : e.clientY);
+  // 兜底（rawTouch 不可用时）按「按下基准 + 画布内坐标增量」折算回屏幕坐标
+  const g0 = S.dragGrab;
+  const fbX = g0 && Number.isFinite(e.clientX) ? g0.screenX + (e.clientX - g0.clientX) : NaN;
+  const fbY = g0 && Number.isFinite(e.clientY) ? g0.screenY + (e.clientY - g0.clientY) : NaN;
+  const curX = (rt && Number.isFinite(rt.x)) ? rt.x
+    : (Number.isFinite(fbX) ? fbX : (Number.isFinite(e.screenX) ? e.screenX : e.clientX));
+  const curY = (rt && Number.isFinite(rt.y)) ? rt.y
+    : (Number.isFinite(fbY) ? fbY : (Number.isFinite(e.screenY) ? e.screenY : e.clientY));
   // 按住判定用屏幕坐标：桌面端真正拖动后才会移动窗口，避免 clientX/Y 相对变化误取消按住
   if (S.holdStartAt && Number.isFinite(S.holdScreenX)) {
     if (Math.hypot(curX - S.holdScreenX, curY - S.holdScreenY) > 10) cancelHold();
@@ -532,17 +549,13 @@ export function onPointerMove(e) {
   S.lastPtrAt = t;
   if (Number.isFinite(e.clientX)) S.lastTouchX = e.clientX;
   if (!S.dragGrab.moved) {
-    if (Math.hypot(curX - S.dragGrab.screenX, curY - S.dragGrab.screenY) < 6) return;
+    // 移动端起手阈值放宽到 16px：手指微抖 6~14px 就判拖拽会把「戳/按压」全部吃掉
+    // （戳的上限是 20px），表现为点了没反应、台词几乎不触发
+    if (Math.hypot(curX - S.dragGrab.screenX, curY - S.dragGrab.screenY) < 16) return;
     if (!activateDragMotion(t)) return;
     S.dragSamples = [{ t, x: curX, y: curY }];
-  } else {
-    const last = S.dragSamples[S.dragSamples.length - 1];
-    if (last) {
-      const dtp = Math.max(0.008, t - last.t);
-      const mdx = curX - last.x, mdy = curY - last.y;
-      engine.pushDragMotion(mdx / dtp, mdy / dtp, dtp);
-    }
   }
+  // 注：移动端不再调用 engine.pushDragMotion —— 没有旋转留白时单摆旋转会把人物边缘裁掉
   const rawX = S.dragGrab.startX + (curX - S.dragGrab.screenX);
   const rawY = S.dragGrab.startY + (curY - S.dragGrab.screenY);
   const [nx, ny] = clampToVisibleMonitors(rawX, rawY, layoutNow());

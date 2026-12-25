@@ -14,6 +14,7 @@ import {
   INTERACT, createAngerState, angerPoke, angerRelieve,
   trackStats, classifyGesture, normalizeInteractConfig,
   pickInteractLine, interactAllowed, planInteractReturn, interactReturnStep,
+  DEFAULT_INTERACT_LINES, normalizeLineList,
 } from '../shared/interact_logic.js';
 
 const anger = createAngerState();
@@ -26,6 +27,9 @@ let gesture = null;       // 本次按下手势 {t0, head, nx, ny, points, press
 let hoverTrack = null;    // 桌面悬停摸头轨迹 {points, lastAt, lastPetAt}
 let lastPetFxAt = 0;
 let guideShownThisRun = false;
+// 点身体的轮换状态：先台词、后闭眼；台词按顺序往返，不随机会重复
+let bodyTapSpeak = true;
+let bodyLineIdx = 0;
 
 export function interactGesture() { return gesture; }
 export function interactSuppressDrag() { return !!(gesture && gesture.suppressDrag); }
@@ -63,9 +67,28 @@ function flags(hover = false) {
 }
 
 function allowed(kind, hover = false) {
-  // 打字/听歌进行中不抢动作（与 reactions 的优先级一致）
-  if (S.typingActive || S.musicOn) return false;
+  // 打字/听歌进行中不抢动作（与 reactions 的优先级一致）。
+  // 安卓的「听歌」来自 AudioManager.isMusicActive（系统里任何音频在播都算），
+  // 直接禁用互动会让用户在放歌/看视频时戳完全没反应，移动端不参与该抑制
+  if (S.typingActive) return false;
+  if (S.musicOn && !bridge.isAndroid()) return false;
   return interactAllowed(interactCfg(), kind, flags(hover));
+}
+
+/** 手势容差：移动端拖拽起手阈值放宽到 16px，戳/按压容差同步放宽，
+ *  否则 6~14px 的「微抖点击」既进不了戳、又被判成拖拽，表现为点了没反应 */
+function gestCfg() {
+  return bridge.isAndroid()
+    ? { ...INTERACT, pokeMaxDist: 20, pokeMaxDur: 0.55, pressMaxDist: 18 }
+    : INTERACT;
+}
+
+/** 点身体的容差再放宽：身体面积大、手指按住时更容易滑一点，
+ *  沿用头部阈值会把不少「点一下身体」判成拖拽/无效，看起来就是点了没反应 */
+function bodyGestCfg() {
+  return bridge.isAndroid()
+    ? { ...gestCfg(), pokeMaxDist: 30, pokeMaxDur: 0.9 }
+    : gestCfg();
 }
 
 function syncChar() {
@@ -189,10 +212,33 @@ function doPetHead(nx, ny) {
   }
 }
 
+/** 戳身体台词列表（用户设定 > 角色包 > 默认），按顺序轮换用 */
+function bodyLines(cfg) {
+  const users = cfg && cfg.lines;
+  const chars = S.charSpec && S.charSpec.interactLines;
+  if (users && Object.prototype.hasOwnProperty.call(users, 'body')) return normalizeLineList(users.body);
+  if (chars && Object.prototype.hasOwnProperty.call(chars, 'body')) return normalizeLineList(chars.body);
+  return normalizeLineList(DEFAULT_INTERACT_LINES.body);
+}
+
 function doPokeBody(nx, ny) {
   bumpStat('poke');
-  say('body', 1.1, nx, ny);
-  engine.tryBlink(now(), 0.4);
+  // 移动端：一下台词、一下闭眼交替，台词按顺序轮换（不再随机抽，避免「永远同一句」）
+  if (!bridge.isAndroid()) {
+    say('body', 1.1, nx, ny);
+    engine.tryBlink(now(), 0.4);
+    return;
+  }
+  const cfg = interactCfg();
+  const lines = bodyLines(cfg);
+  const speak = bodyTapSpeak;
+  bodyTapSpeak = !bodyTapSpeak;
+  if (speak && cfg.bubble && lines.length) {
+    engine.sayBubble(lines[bodyLineIdx % lines.length], 1.5, nx, ny);
+    bodyLineIdx = (bodyLineIdx + 1) % lines.length;
+  } else {
+    engine.tryBlink(now(), 0.45);
+  }
 }
 
 /** 按下时记录手势（physics.onPointerDown 在真正进入拖拽状态后调用）。 */
@@ -232,7 +278,7 @@ export function interactPointerMove(e) {
   if (!gesture.head || gesture.pressed) return;
   if (!allowed('pet')) return;
   const stats = trackStats(gesture.points);
-  if (classifyGesture({ dur: now() - gesture.t0, ...stats }) !== 'pet') return;
+  if (classifyGesture({ dur: now() - gesture.t0, ...stats }, gestCfg()) !== 'pet') return;
   if (!gesture.petting) {
     gesture.petting = true;
     gesture.suppressDrag = true;
@@ -274,7 +320,7 @@ export function interactPointerUp(e) {
     ? [...g.points, pointOf(e)] : g.points;
   const stats = trackStats(points);
   const kind = classifyGesture({ dur: now() - g.t0, ...stats }, {
-    ...INTERACT, pressDur: interactCfg().pressDur,
+    ...(g.head ? gestCfg() : bodyGestCfg()), pressDur: interactCfg().pressDur,
   });
   if (kind !== 'poke') return false;
   if (g.head) doPokeHead(g.nx, g.ny);
@@ -319,7 +365,7 @@ export function updateInteract(t = now()) {
   if (!allowed('press')) return;
   if (S.dragGrab && S.dragGrab.moved) return;
   const stats = trackStats(gesture.points);
-  if (t - gesture.t0 >= interactCfg().pressDur && stats.maxDist <= INTERACT.pressMaxDist) {
+  if (t - gesture.t0 >= interactCfg().pressDur && stats.maxDist <= gestCfg().pressMaxDist) {
     gesture.pressed = true;
     gesture.suppressDrag = true;
     doPressHead(gesture.nx, gesture.ny);

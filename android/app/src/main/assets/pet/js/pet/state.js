@@ -66,7 +66,9 @@ export const S = {
   // 传送演出（新建文件夹围观 / 右键召唤删除）
   show: null,
   // 多只大壮碰撞
-  collide: { vx: 0, vy: 0 }, instAt: 0, instBusy: false
+  collide: { vx: 0, vy: 0 }, instAt: 0, instBusy: false,
+  // 安卓透明穿透：静态裁切矩形（相对画布左上角）与上次计算时间
+  crop: null, cropAt: 0
 };
 
 export const wall = () => Date.now() / 1000;

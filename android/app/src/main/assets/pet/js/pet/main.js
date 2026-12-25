@@ -13,10 +13,41 @@ import { applyReminderOps } from '../shared/save_merge.js';
 import { pickDistinct } from '../shared/inst_dedup.js';
 import { applyInstCollidePatch } from '../shared/inst_collide.js';
 
-engine._onDragSpinPadSync = () => syncDragSpinPad(true);
+// 只有桌面端常驻旋转留白；移动端每帧扩窗会让悬浮窗在拖拽中抖动、偏离手指
+engine._onDragSpinPadSync = () => { if (bridge.isDesktop()) syncDragSpinPad(true); };
 // 桌面端常驻拖拽旋转留白：抓起/松手不再动态扩缩 Win32 窗口和偏移画布原点，
 // 从根源消除 DWM 与 WebView2 异步合成导致的左上移位消失、松手右下瞬移裁切
 if (bridge.isDesktop()) engine.alwaysSpinPad = true;
+
+// ---------- 安卓透明区域穿透：静态裁切窗口到人物并集包围盒 ----------
+// 安卓悬浮窗只能按矩形拦截触摸。裁切范围取「所有动作帧的并集」并只在换缩放/换皮肤/换角色时变化，
+// 换动作/换帧窗口尺寸不变；窗口内部透明处再由原生 TouchableRegion 按人物像素穿透。
+// 顶部保留画布上沿以容纳气泡/音符/举牌等特效。
+const CROP_MARGIN = 4;
+function computeAndroidCrop() {
+  if (!bridge.isAndroid() || !S.ready || S.hidden || S.ring || S.ringOpening) return null;
+  const lay = layoutNow();
+  if (lay.padL || lay.padR || lay.padT || lay.padB) return null;
+  const box = engine.unionContentBox ? engine.unionContentBox() : null;
+  if (!box) return null;
+  const x = Math.max(0, Math.floor(box.x * lay.W) - CROP_MARGIN);
+  const x2 = Math.min(lay.W, Math.ceil((box.x + box.w) * lay.W) + CROP_MARGIN);
+  const y = 0;
+  const y2 = Math.min(lay.H, Math.ceil((box.y + box.h) * lay.H) + CROP_MARGIN);
+  return { x, y, w: Math.max(1, x2 - x), h: Math.max(1, y2 - y) };
+}
+
+function applyCrop(next) {
+  const prev = S.crop;
+  if (prev === next) return false;
+  if (prev && next && prev.x === next.x && prev.y === next.y && prev.w === next.w && prev.h === next.h) return false;
+  S.crop = next;
+  const lay = layoutNow();
+  if (next) bridge.setCropRect(next.x, next.y, next.w, next.h);
+  else bridge.setCropRect(0, 0, lay.W, lay.H);
+  pushWindowRect(S.x, S.y, lay.W, lay.H);
+  return true;
+}
 
 export async function boot() {
   log('boot: start');
@@ -440,7 +471,7 @@ export async function applyConfig(cfg, initial) {
   }
 
   if (S.dragging && S.dragGrab && S.dragGrab.moved) {
-    syncDragSpinPad(true);
+    if (bridge.isDesktop()) syncDragSpinPad(true);
     const layAfter = layoutNow();
     if (S.dragFromPeek) {
       S.dragGrab.fx = clamp((Number.isFinite(S.dragGrab.fx) ? S.dragGrab.fx : 0.5), 0, 1);
@@ -508,7 +539,7 @@ export async function applyConfig(cfg, initial) {
     }
     S.maskForce = true;
     S.lastMaskKey = '';
-    if (bridge.isDesktop() && !S.hidden && engine._stageRendered) {
+    if ((bridge.isDesktop() || bridge.isAndroid()) && !S.hidden && engine._stageRendered) {
       const m = engine.hitMask(144, 216);
       if (m && m.data && m.data.some(v => v)) {
         S.lastMask = new Uint8Array(m.data);
@@ -1522,7 +1553,13 @@ export function tickInner(tIn) {
     || (frameMaskChanged && (!curMaskKey ? (dynamicMask && t - S.maskAt > 0.2) : true));
   // 抛飞期间不回读命中掩膜：getImageData 全图回读+IPC 每 0.2s 一次是周期性顿挫源，
   // 飞行中光标命中无意义，落定 finishThrow 已置 maskForce 立即补
-  if (bridge.isDesktop() && !S.hidden && !S.dragging && !S.phys && !S.reloading
+  // 命中掩膜：桌面用于原生逐像素点击穿透；安卓用于原生 TouchableRegion（窗口尺寸不变）
+  const maskPlatform = bridge.isDesktop() || bridge.isAndroid();
+  // 桌面抛飞/拖拽期间不回读掩膜（全图回读 + IPC 是周期性顿挫源）；安卓再额外按帧率节流
+  const maskBlocked = bridge.isAndroid()
+    ? (S.dragging || S.phys || engine.blend || t - (S.maskAt || 0) < 0.12)
+    : (S.dragging || S.phys);
+  if (maskPlatform && !S.hidden && !maskBlocked && !S.reloading
     && !engine._reloadResizeDeferred && !engine._dragPadDeferred
     && engine._stageRendered && maskDue && rendered) {
     S.maskForce = false;
@@ -1535,6 +1572,15 @@ export function tickInner(tIn) {
       S.lastMask = new Uint8Array(m.data);
       bridge.setHitMask(m.w, m.h, m.data);
     }
+  }
+
+  // 安卓：静态裁切窗口到人物并集范围（只在换缩放/换皮肤/换角色时变化，换动作不弹跳）。
+  // 拖拽/抛飞期间冻结：此时改窗口矩形（尺寸或裁切偏移）会让画面整体跳一下，
+  // 表现为「拖到一半人物瞬移到别处」
+  if (bridge.isAndroid() && S.ready && !S.hidden && !S.dragging && !S.phys
+    && !S.ring && !S.ringOpening && t - (S.cropAt || 0) > 0.15) {
+    S.cropAt = t;
+    applyCrop(computeAndroidCrop());
   }
 
   // 配置落盘

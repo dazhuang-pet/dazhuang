@@ -124,7 +124,7 @@ export function renderLook() {
         <div class="hint">支持标准角色包（含 character.json）或纯 PNG / GIF / WebP 图片文件夹自动识别导入，重名将自动避让。</div>` : (bridge.isAndroid() ? `
         <div class="btn-row" style="margin-top:10px">
           <button class="btn primary" id="btn-imp-zip">导入角色 / 皮肤包 (ZIP)</button>
-          <button class="btn" id="btn-imp-url">导入 URL</button>
+          <button class="btn primary" id="btn-imp-url">导入 URL</button>
           <button class="btn" id="btn-exp-zip">导出当前角色 (ZIP)</button>
           ${!PS.activeChar.builtin ? '<button class="btn" id="btn-rename-char">重命名角色</button><button class="btn danger" id="btn-del-char">删除当前角色</button>' : ''}
           ${PS.activeChar.builtin && PS.activeChar.hasOverride ? '<button class="btn ghost" id="btn-reset-builtin">恢复原装默认</button>' : ''}

@@ -339,8 +339,18 @@ class MainActivity : Activity() {
         super.onDestroy()
         PetOverlayService.onPanelOpen(false)
         bridgeRef = null
-        try { web?.destroy() } catch (e: Exception) { /* 忽略 */ }
+        val w = web
         web = null
+        if (w != null) {
+            try {
+                // 先摘出内容容器再 destroy，避免仍在窗口上时销毁 WebView 报错/泄漏
+                contentHost.removeView(w)
+                w.stopLoading()
+                w.destroy()
+            } catch (e: Exception) {
+                // 忽略
+            }
+        }
     }
 
     // ---------- 首页 UI ----------

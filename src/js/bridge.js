@@ -371,6 +371,13 @@ export const bridge = {
     }
   },
 
+  // 安卓：静态裁切矩形（相对画布左上角，逻辑 dp），窗口收缩到人物并集范围，透明留白不挡点击
+  setCropRect(x, y, w, h) {
+    if (hasAndroid && window.PetBridge && window.PetBridge.setCropRect) {
+      try { window.PetBridge.setCropRect(x | 0, y | 0, w | 0, h | 0); } catch (_) {}
+    }
+  },
+
   async setIgnoreCursor(ignore) {
     if (hasTauri) return await TAURI.core.invoke('set_ignore_cursor', { ignore });
   },
@@ -392,8 +399,13 @@ export const bridge = {
   },
 
   async setPetsHidden(hidden) {
-    if (!hasTauri) return;
-    try { await TAURI.core.invoke('set_pets_hidden', { hidden: !!hidden }); } catch (e) { /* 忽略 */ }
+    if (hasTauri) {
+      try { await TAURI.core.invoke('set_pets_hidden', { hidden: !!hidden }); } catch (e) { /* 忽略 */ }
+      return;
+    }
+    // 安卓只有一个悬浮窗（主宠 IS_MAIN）：setHidden 走的是 setPetsHidden 而不是 showPet，
+    // 这里原先直接 return，导致「隐藏」只改了内存状态、窗口一直可见
+    if (hasAndroid && window.PetBridge.showPet) window.PetBridge.showPet(!hidden);
   },
 
   async snapTarget(x0, x1, y, tol) {

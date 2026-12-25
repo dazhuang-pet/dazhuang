@@ -1,6 +1,6 @@
 // 设置面板：头部互动（玩法说明 / 开关 / 阈值 / 台词自定义 / 动作映射 / 统计）
 import { bridge } from '../bridge.js';
-import { fmtDuration } from '../config.js';
+import { fmtDuration, loadConfig } from '../config.js';
 import { PS, esc, toast, scheduleSave, saveNow, switchHtml, openModalDialog, save } from './store.js';
 import {
   INTERACT_LINE_CATS, INTERACT_LINE_LABELS, INTERACT_ACTION_SLOTS,
@@ -34,6 +34,35 @@ function lineSource(cat) {
   return '全局默认';
 }
 
+/**
+ * 安卓端互动统计实时刷新：设置页与桌宠是两个独立 WebView，桌宠的统计变化没有事件
+ * 回传到面板，原先只有打开面板时读一次，之后一直不变。这里每 2s 回读一次配置里的
+ * 统计段，只更新数字、不整页重绘（避免打断开关与输入框）；同时写回 PS.cfg.stat，
+ * 防止面板随后保存时把旧统计覆盖回去。定时器在 store.render 里统一清理。
+ */
+function startStatSync(scope) {
+  if (!bridge.isAndroid()) return;
+  if (PS.statSyncTimer) clearInterval(PS.statSyncTimer);
+  PS.statSyncTimer = setInterval(async () => {
+    if (PS.page !== 'interact' || document.hidden) return;
+    let next;
+    try { next = loadConfig(await bridge.loadConfig(), []); } catch (e) { return; }
+    if (!next || !next.stat) return;
+    PS.cfg.stat = next.stat;
+    const st = next.stat;
+    const values = {
+      secs: fmtDuration(st.secs || 0),
+      keys: String(st.keys | 0), touch: String(st.touch | 0),
+      poke: String(st.poke | 0), pet: String(st.pet | 0),
+      press: String(st.press | 0), cry: String(st.cry | 0),
+    };
+    for (const [k, v] of Object.entries(values)) {
+      const el = scope.querySelector(`[data-stat="${k}"]`);
+      if (el && el.textContent !== v) el.textContent = v;
+    }
+  }, 2000);
+}
+
 export function renderInteract() {
   return {
     html() {
@@ -50,13 +79,13 @@ export function renderInteract() {
       <div class="section setting-group">
         <div class="section-title">互动统计</div>
         <div class="grid2">
-          <div class="row"><div class="grow"><div class="label">今日陪伴</div></div><b>${fmtDuration(st.secs || 0)}</b></div>
-          <div class="row"><div class="grow"><div class="label">敲键次数</div></div><b>${st.keys | 0}</b></div>
-          <div class="row"><div class="grow"><div class="label">摸头次数</div></div><b>${st.touch | 0}</b></div>
-          <div class="row"><div class="grow"><div class="label">戳过</div></div><b>${st.poke | 0}</b></div>
-          <div class="row"><div class="grow"><div class="label">摸过头</div></div><b>${st.pet | 0}</b></div>
-          <div class="row"><div class="grow"><div class="label">按压过</div></div><b>${st.press | 0}</b></div>
-          <div class="row"><div class="grow"><div class="label">戳哭过</div></div><b>${st.cry | 0}</b></div>
+          <div class="row"><div class="grow"><div class="label">今日陪伴</div></div><b data-stat="secs">${fmtDuration(st.secs || 0)}</b></div>
+          <div class="row"><div class="grow"><div class="label">敲键次数</div></div><b data-stat="keys">${st.keys | 0}</b></div>
+          <div class="row"><div class="grow"><div class="label">摸头次数</div></div><b data-stat="touch">${st.touch | 0}</b></div>
+          <div class="row"><div class="grow"><div class="label">戳过</div></div><b data-stat="poke">${st.poke | 0}</b></div>
+          <div class="row"><div class="grow"><div class="label">摸过头</div></div><b data-stat="pet">${st.pet | 0}</b></div>
+          <div class="row"><div class="grow"><div class="label">按压过</div></div><b data-stat="press">${st.press | 0}</b></div>
+          <div class="row"><div class="grow"><div class="label">戳哭过</div></div><b data-stat="cry">${st.cry | 0}</b></div>
         </div>
       </div>
       <div class="section setting-group">
@@ -116,6 +145,7 @@ export function renderInteract() {
     },
     bind(scope) {
       const c = cfg();
+      startStatSync(scope);
       // 首次打开互动页只落盘已读标记，不弹窗打扰；玩法说明改按钮点击查看
       if (!c.seenGuide) {
         c.seenGuide = 1;

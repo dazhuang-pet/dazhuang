@@ -53,7 +53,8 @@ ok(main.includes('export function tick(rafTs)'), 'tick 接收 rAF 时间戳');
 ok(main.includes('rafTs / 1000'), 'rAF 时间戳换算秒');
 
 // 5. 抛飞期间跳过掩膜回读，落定补 maskForce
-ok(main.includes('!S.dragging && !S.phys && !S.reloading'), '掩膜回读抛飞期跳过');
+// 安卓分支把拖拽/抛飞/blend 合并进 maskBlocked，桌面分支仍是「拖拽或抛飞就跳过」
+ok(main.includes('!maskBlocked') && main.includes('(S.dragging || S.phys)'), '掩膜回读抛飞期跳过');
 ok(phys.includes('S.maskForce = true'), 'finishThrow 补掩膜');
 
 // 6. 抛飞无变化跳过重绘，常开特效不冻

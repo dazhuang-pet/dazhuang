@@ -62,6 +62,19 @@ class PetBridge(
         // 下载单飞：重复点击只允许一个在跑，避免写同一 .part 互相截断
         val downloading = AtomicBoolean(false)
 
+        /**
+         * 向 WebView 注入脚本：Service/Activity 关闭后 WebView 已 destroy，
+         * 此时再 evaluateJavascript 会抛 IllegalStateException（下载回调、
+         * 事件广播常在页面关闭后才回来），统一在这里吞掉，避免闪退。
+         */
+        private fun postJs(web: WebView, js: String) {
+            try {
+                web.post {
+                    try { web.evaluateJavascript(js, null) } catch (_: Throwable) {}
+                }
+            } catch (_: Throwable) {}
+        }
+
         fun emit(web: WebView, event: String, payload: String) {
             val payloadObj = try { JSONObject(payload) } catch (e: Exception) { JSONObject() }
             val msg = JSONObject()
@@ -69,13 +82,13 @@ class PetBridge(
                 .put("payload", payloadObj)
                 .toString()
             val js = "window.__petEmit && window.__petEmit(" + JSONObject.quote(msg) + ")"
-            web.post { web.evaluateJavascript(js, null) }
+            postJs(web, js)
         }
 
         fun resolveAsync(web: WebView, cbId: String, json: String) {
             val js = "window.__petAsyncResolve && window.__petAsyncResolve(" +
                 JSONObject.quote(cbId) + "," + JSONObject.quote(json) + ")"
-            web.post { web.evaluateJavascript(js, null) }
+            postJs(web, js)
         }
     }
 
@@ -139,7 +152,15 @@ class PetBridge(
     }
 
     @JavascriptInterface
-    fun setHitMask(w: Int, h: Int, cells: String) { /* 安卓悬浮窗无需透明穿透 */ }
+    fun setHitMask(w: Int, h: Int, cells: String) {
+        if (ctx is PetOverlayService) ctx.setHitMask(w, h, cells)
+    }
+
+    /** 安卓：静态裁切矩形（相对画布左上角，逻辑 dp），窗口收缩到人物范围，透明留白不挡点击 */
+    @JavascriptInterface
+    fun setCropRect(x: Int, y: Int, w: Int, h: Int) {
+        if (ctx is PetOverlayService) ctx.setCropRect(x, y, w, h)
+    }
 
     @JavascriptInterface
     fun showPet(show: Boolean) {
@@ -148,13 +169,25 @@ class PetBridge(
 
     @JavascriptInterface
     fun openPanel(page: String) {
-        // 设置页统一走独立 Activity：原生支持返回手势、不会锁死屏幕
-        PanelActivity.launch(ctx, page)
+        // 设置页统一走独立 Activity：原生支持返回手势、不会锁死屏幕。
+        // 此方法运行在 WebView 的 JS 桥线程，宿主已销毁时 startActivity 会抛错，必须兜住
+        try {
+            PanelActivity.launch(ctx, page)
+        } catch (_: Exception) {
+            // 忽略：无 Activity 可启动（进程/宿主正在销毁）
+        }
     }
 
     @JavascriptInterface
     fun closePanel() {
-        closeAction?.invoke()
+        // JS 桥线程调用 closeAction（Activity.finish）不安全，统一投递到主线程。
+        // 不能用 web.post：WebView 已销毁时该回调不会执行，面板就关不掉了
+        val act = closeAction
+        if (act != null) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                try { act() } catch (_: Exception) {}
+            }
+        }
         if (ctx is PetOverlayService) ctx.setPanel(false, "home")
     }
 
@@ -166,7 +199,26 @@ class PetBridge(
 
     @JavascriptInterface
     fun quit() {
-        if (ctx is PetOverlayService) ctx.quit()
+        if (ctx is PetOverlayService) {
+            ctx.quit()
+            return
+        }
+        // 从设置页/首页直接退出：走服务的统一退出流程（停服务 + 结束进程），
+        // 并先关掉当前 Activity，避免进程结束时还留一个前台页面
+        try {
+            ctx.startService(
+                Intent(ctx, PetOverlayService::class.java).setAction(PetOverlayService.ACTION_QUIT))
+        } catch (_: Exception) {
+            // 服务未运行或后台启动受限：下面仍直接结束进程
+        }
+        val act = closeAction
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        if (act != null) {
+            handler.post { try { act() } catch (_: Exception) {} }
+        }
+        handler.postDelayed({
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }, 300L)
     }
 
     // ---------- 角色 / 皮肤管理与动作删除 ----------

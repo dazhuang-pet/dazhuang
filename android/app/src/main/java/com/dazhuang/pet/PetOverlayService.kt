@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Region
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
@@ -22,12 +23,16 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 
 class PetOverlayService : Service() {
     private lateinit var wm: WindowManager
     private lateinit var web: WebView
+    // 根容器：窗口按裁切矩形（人物不透明范围）定大小，WebView 保持整画布大小并用 translation 平移，
+    // 这样改裁切只改窗口矩形 + 平移（主线程同一帧完成），不会让 WebView 重排/闪跳
+    private lateinit var root: FrameLayout
     private lateinit var params: WindowManager.LayoutParams
     private lateinit var audio: AudioManager
     private var fullscreenPanel = false
@@ -40,8 +45,116 @@ class PetOverlayService : Service() {
     private var imeAutoHidden = false
     private val main = Handler(Looper.getMainLooper())
 
-    // 面板打开前的桌宠窗口尺寸与位置（单位：WebView 逻辑像素，和前端 layout.W/H 一致）
-    private val lastPetRect = IntArray(4)
+    // 画布几何（逻辑 dp，与前端 S.x/S.y/W/H 同坐标系）与裁切矩形（相对画布左上角）
+    private var canvasX = 40
+    private var canvasY = 160
+    private var canvasW = 220
+    private var canvasH = 520
+    private var cropX = 0
+    private var cropY = 0
+    private var cropW = 220
+    private var cropH = 520
+    // 透明区域穿透：前端命中掩膜 → 原生 TouchableRegion（窗口尺寸固定，换动作不弹跳）
+    private var hitMaskW = 0
+    private var hitMaskH = 0
+    private var hitMaskCells: ByteArray? = null
+    @Volatile private var touchRegion: Region? = null
+    private var touchRegionApi = false
+    // 布局更新合并：setWindowRect 高频调用时只排一个待执行更新（params 已是最新值）
+    private var layoutUpdateScheduled = false
+    private var lastAppliedRect = IntArray(9) { Int.MIN_VALUE }
+
+    private fun scheduleLayoutUpdate() {
+        if (layoutUpdateScheduled) return
+        layoutUpdateScheduled = true
+        main.post {
+            layoutUpdateScheduled = false
+            if (!running) return@post
+            applyGeometryOnMain()
+        }
+    }
+
+    /** 主线程统一应用窗口矩形 + WebView 大小/平移（同一帧生效，避免画面跳动） */
+    private fun applyGeometryOnMain() {
+        if (!running) return
+        val d = resources.displayMetrics.density.let { if (it > 0f) it else 1f }
+        if (fullscreenPanel) {
+            val dm = resources.displayMetrics
+            params.width = WindowManager.LayoutParams.MATCH_PARENT
+            // 面板全屏时键盘弹出要把窗口底部收上去，输入框才不会被挡住
+            params.height = if (imePx > 0) {
+                (dm.heightPixels - imePx).coerceAtLeast(dm.heightPixels / 3)
+            } else {
+                WindowManager.LayoutParams.MATCH_PARENT
+            }
+            params.x = 0
+            params.y = 0
+            val lp = web.layoutParams
+            if (lp != null && (lp.width != WindowManager.LayoutParams.MATCH_PARENT
+                    || lp.height != WindowManager.LayoutParams.MATCH_PARENT)) {
+                lp.width = WindowManager.LayoutParams.MATCH_PARENT
+                lp.height = WindowManager.LayoutParams.MATCH_PARENT
+                web.layoutParams = lp
+            }
+            web.translationX = 0f
+            web.translationY = 0f
+        } else {
+            val cw = if (cropW > 0) cropW else canvasW.coerceAtLeast(1)
+            val ch = if (cropH > 0) cropH else canvasH.coerceAtLeast(1)
+            params.x = kotlin.math.round((canvasX + cropX) * d).toInt()
+            params.y = kotlin.math.round((canvasY + cropY) * d).toInt()
+            params.width = kotlin.math.round(cw * d).toInt()
+            params.height = kotlin.math.round(ch * d).toInt()
+            val wpx = kotlin.math.round(canvasW.coerceAtLeast(1) * d).toInt()
+            val hpx = kotlin.math.round(canvasH.coerceAtLeast(1) * d).toInt()
+            val lp = web.layoutParams
+            if (lp != null && (lp.width != wpx || lp.height != hpx)) {
+                lp.width = wpx
+                lp.height = hpx
+                web.layoutParams = lp
+            }
+            web.translationX = -kotlin.math.round(cropX * d).toFloat()
+            web.translationY = -kotlin.math.round(cropY * d).toFloat()
+        }
+        val lp = web.layoutParams
+        // flags 也要参与比较：隐藏/显示只改 flags 不改矩形，漏掉会导致窗口一直不可触摸
+        val cur = intArrayOf(
+            params.x, params.y, params.width, params.height,
+            lp?.width ?: 0, lp?.height ?: 0,
+            web.translationX.toInt(), web.translationY.toInt(), params.flags
+        )
+        if (cur.contentEquals(lastAppliedRect)) return
+        lastAppliedRect = cur
+        try {
+            wm.updateViewLayout(root, params)
+        } catch (_: Exception) {
+        }
+    }
+
+    /** 立即按当前几何更新窗口（主线程） */
+    private fun applyParamsNow() {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            applyGeometryOnMain()
+        } else {
+            main.post { applyGeometryOnMain() }
+        }
+    }
+
+    /** 统一可见性/可触摸判定：面板打开时整屏可见；桌宠模式只在未隐藏/未被键盘收起时显示 */
+    private fun applyOverlayVisibility() {
+        if (!running) return
+        if (fullscreenPanel) {
+            web.visibility = View.VISIBLE
+            return
+        }
+        web.visibility = if (petHidden || imeAutoHidden || panelOverlayHidden) View.GONE else View.VISIBLE
+        params.flags = if (petHidden) {
+            petFlags() or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else {
+            petFlags()
+        }
+        applyParamsNow()
+    }
 
     // 安卓没有系统级的“扬声器采样”接口，用 AudioManager.isMusicActive 判断
     // 当前是否有媒体在出声，等价于原版“有声音就戴耳机”的判定
@@ -128,7 +241,15 @@ class PetOverlayService : Service() {
         captureContext(this)
         startForegroundNotification()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        web = PetWebView(this)
+        // 部分机型/系统组件被禁用时 PetWebView 构造会抛异常，
+        // 这里兜住并停掉服务，避免整个进程闪退
+        web = try {
+            PetWebView(this)
+        } catch (e: Exception) {
+            running = false
+            stopSelf()
+            return
+        }
         web.setBackgroundColor(Color.TRANSPARENT)
         web.settings.apply {
             javaScriptEnabled = true
@@ -139,10 +260,6 @@ class PetOverlayService : Service() {
         val density = resources.displayMetrics.density
         val width = (220 * density).toInt()
         val height = (520 * density).toInt()
-        lastPetRect[0] = 40
-        lastPetRect[1] = 160
-        lastPetRect[2] = 220
-        lastPetRect[3] = 520
         params = WindowManager.LayoutParams(
             width, height,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -173,8 +290,11 @@ class PetOverlayService : Service() {
         web.addJavascriptInterface(PetBridge(this, web, closeAction = null), "PetBridge")
         installImeWatcher()
         web.loadUrl("https://appassets.androidplatform.net/assets/pet/pet.html")
+        root = FrameLayout(this)
+        root.addView(web, FrameLayout.LayoutParams(width, height))
+        installTouchRegionListener()
         try {
-            wm.addView(web, params)
+            wm.addView(root, params)
         } catch (e: Exception) {
             // 无悬浮窗权限等情况下 addView 抛错：停掉自己而不是崩溃，
             // 用户授权后从首页「启动悬浮桌宠」再拉起
@@ -212,20 +332,8 @@ class PetOverlayService : Service() {
     private fun applyImeState() {
         val dm = resources.displayMetrics
         if (fullscreenPanel) {
-            // 面板是全屏窗口，键盘弹出时把窗口底部收上去，输入框才不会被挡住
-            val target = if (imePx > 0) {
-                (dm.heightPixels - imePx).coerceAtLeast(dm.heightPixels / 3)
-            } else {
-                WindowManager.LayoutParams.MATCH_PARENT
-            }
-            if (params.height != target) {
-                params.height = target
-                try {
-                    wm.updateViewLayout(web, params)
-                } catch (e: Exception) {
-                    // 忽略
-                }
-            }
+            // 面板是全屏窗口，键盘弹出时把窗口底部收上去（高度在 applyGeometryOnMain 里按 imePx 算）
+            applyParamsNow()
             return
         }
         // 桌宠模式下：人物被键盘盖住时先收起来，键盘收起再放出来
@@ -257,22 +365,14 @@ class PetOverlayService : Service() {
             ACTION_HIDE_PANEL -> ui {
                 // 保持悬浮桌宠在设置页期间可见并可拖动，方便实时预览大小/角色/皮肤/动作效果
                 panelOverlayHidden = false
-                if (!petHidden) {
-                    web.visibility = if (!imeAutoHidden) View.VISIBLE else View.GONE
-                    params.flags = petFlags()
-                    try { wm.updateViewLayout(web, params) } catch (_: Exception) {}
-                }
+                applyOverlayVisibility()
             }
             ACTION_SHOW_PANEL -> ui {
                 // 设置页 Activity 关闭时还原悬浮窗
                 panelOverlayHidden = false
-                if (!petHidden) {
-                    web.visibility = if (!imeAutoHidden) View.VISIBLE else View.GONE
-                    params.flags = petFlags()
-                    try { wm.updateViewLayout(web, params) } catch (_: Exception) {}
-                }
+                applyOverlayVisibility()
             }
-            ACTION_QUIT -> stopSelf()
+            ACTION_QUIT -> quit()
         }
         return START_STICKY
     }
@@ -304,12 +404,29 @@ class PetOverlayService : Service() {
         running = false
         main.removeCallbacks(audioTick)
         super.onDestroy()
-        try {
-            wm.removeView(web)
-        } catch (e: Exception) {
-            // 忽略
+        // onCreate 可能在创建 WebView / startForeground 阶段就失败（部分机型
+        // WebView 被禁用/无悬浮窗权限），此时 web、wm 仍是未初始化的 lateinit，
+        // 直接访问会抛 UninitializedPropertyAccessException，把"启动失败"变成闪退
+        if (::web.isInitialized) {
+            if (::root.isInitialized) {
+                try {
+                    wm.removeView(root)
+                } catch (e: Exception) {
+                    // 忽略
+                }
+            } else if (::wm.isInitialized) {
+                try {
+                    wm.removeView(web)
+                } catch (e: Exception) {
+                    // 忽略
+                }
+            }
+            try {
+                web.destroy()
+            } catch (e: Exception) {
+                // 忽略
+            }
         }
-        web.destroy()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -318,11 +435,7 @@ class PetOverlayService : Service() {
         // 窗口可能被挤到屏幕角落（看起来像是卡住/消失）。
         // 这里先按当前参数重新 apply 一次，随后前端会用新视口尺寸重新下发矩形。
         ui {
-            try {
-                wm.updateViewLayout(web, params)
-            } catch (e: Exception) {
-                // 忽略
-            }
+            applyParamsNow()
             // 悬浮窗尺寸不随屏幕旋转变化，WebView 不会收到 resize，
             // 显式通知前端重新夹取坐标，避免旋转后人物卡在屏幕外
             try {
@@ -336,6 +449,134 @@ class PetOverlayService : Service() {
         }
     }
 
+    /** 前端命中掩膜（w×h 网格，字符 0/1）→ 窗口可触摸区域；窗口本身尺寸位置不变 */
+    fun setHitMask(w: Int, h: Int, cells: String) {
+        if (w <= 0 || h <= 0 || cells.length < w * h) return
+        val bytes = ByteArray(w * h)
+        for (i in 0 until w * h) bytes[i] = if (cells[i].code != 0) 1 else 0
+        synchronized(this) {
+            hitMaskW = w
+            hitMaskH = h
+            hitMaskCells = bytes
+            rebuildTouchRegionLocked()
+        }
+        main.post {
+            try {
+                if (touchRegionApi) web.requestLayout()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** 掩膜网格 → 窗口坐标系的可触摸 Region（先按画布比例缩放到像素，再减去裁切偏移） */
+    private fun rebuildTouchRegionLocked() {
+        if (!running) return
+        val cells = hitMaskCells
+        val w = hitMaskW
+        val h = hitMaskH
+        if (cells == null || w <= 0 || h <= 0 || fullscreenPanel) {
+            touchRegion = null
+            return
+        }
+        val d = resources.displayMetrics.density.let { if (it > 0f) it else 1f }
+        val cwDp = if (canvasW > 0) canvasW else 1
+        val chDp = if (canvasH > 0) canvasH else 1
+        val cW = if (cropW > 0) cropW else cwDp
+        val cH = if (cropH > 0) cropH else chDp
+        val winW = kotlin.math.round(cW * d).toInt()
+        val winH = kotlin.math.round(cH * d).toInt()
+        if (winW <= 0 || winH <= 0) {
+            touchRegion = null
+            return
+        }
+        val cw = cwDp * d
+        val ch = chDp * d
+        val offX = cropX * d
+        val offY = cropY * d
+        val reg = Region()
+        var any = false
+        for (r in 0 until h) {
+            val base = r * w
+            var c = 0
+            while (c < w) {
+                if (cells[base + c].toInt() == 0) {
+                    c++
+                    continue
+                }
+                val c0 = c
+                while (c < w && cells[base + c].toInt() != 0) c++
+                // 每段连续不透明像素并成一条矩形；外扩 1px 让像素边缘更好点中
+                val l = kotlin.math.max(0, kotlin.math.floor(c0 * cw / w - offX).toInt() - 1)
+                val rr = kotlin.math.min(winW, kotlin.math.ceil(c * cw / w - offX).toInt() + 1)
+                val t = kotlin.math.max(0, kotlin.math.floor(r * ch / h - offY).toInt() - 1)
+                val b = kotlin.math.min(winH, kotlin.math.ceil((r + 1) * ch / h - offY).toInt() + 1)
+                if (rr > l && b > t) {
+                    @Suppress("DEPRECATION")
+                    reg.op(l, t, rr, b, Region.Op.UNION)
+                    any = true
+                }
+            }
+        }
+        touchRegion = if (any) reg else null
+    }
+
+    /** 反射注册隐藏 API OnComputeInternalInsetsListener：把窗口可触摸区域收缩为人物像素范围，
+     *  窗口内其余透明区域完全不挡下层应用（触摸直接落到桌面/其他 App） */
+    private fun installTouchRegionListener() {
+        try {
+            val vtoCls = Class.forName("android.view.ViewTreeObserver")
+            val listenerCls = Class.forName("android.view.ViewTreeObserver\$OnComputeInternalInsetsListener")
+            val infoCls = Class.forName("android.view.ViewTreeObserver\$InternalInsetsInfo")
+            val addM = vtoCls.getMethod("addOnComputeInternalInsetsListener", listenerCls)
+            val setInsetsM = infoCls.getMethod("setTouchableInsets", Int::class.javaPrimitiveType)
+            val regionField = infoCls.getField("touchableRegion")
+            val listener = java.lang.reflect.InvocationHandler { _, method, args ->
+                if (method != null && method.name == "onComputeInternalInsets"
+                    && args != null && args.isNotEmpty()) {
+                    try {
+                        val info = args[0]
+                        val reg = touchRegion
+                        if (!fullscreenPanel && reg != null && !reg.isEmpty) {
+                            (regionField.get(info) as? Region)?.set(reg)
+                            setInsetsM.invoke(info, 3) // TOUCHABLE_INSETS_REGION
+                        } else {
+                            setInsetsM.invoke(info, 0) // TOUCHABLE_INSETS_FRAME
+                        }
+                    } catch (_: Throwable) {
+                    }
+                }
+                null
+            }
+            val proxy = java.lang.reflect.Proxy.newProxyInstance(
+                listenerCls.classLoader, arrayOf(listenerCls), listener)
+            addM.invoke(web.viewTreeObserver, proxy)
+            touchRegionApi = true
+        } catch (_: Throwable) {
+            // 部分系统/机型屏蔽隐藏 API：退回整窗可触摸（不影响其他功能）
+            touchRegionApi = false
+        }
+    }
+
+    /** 前端下发静态裁切矩形（相对画布左上角，逻辑 dp）：窗口收缩到该区域，透明留白不挡点击。
+     *  只在换缩放/换皮肤/换角色时变化，换动作/换帧窗口尺寸不变 */
+    fun setCropRect(x: Int, y: Int, w: Int, h: Int) {
+        synchronized(this) {
+            if (!running) return
+            cropX = kotlin.math.max(0, x)
+            cropY = kotlin.math.max(0, y)
+            cropW = kotlin.math.max(1, w)
+            cropH = kotlin.math.max(1, h)
+            rebuildTouchRegionLocked()
+            scheduleLayoutUpdate()
+        }
+        main.post {
+            try {
+                if (touchRegionApi) web.requestLayout()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     fun setWindowRect(xIn: Int, yIn: Int, wIn: Int, hIn: Int) {
         val dm = resources.displayMetrics
         val d0 = if (dm.density > 0f) dm.density else 1f
@@ -345,30 +586,17 @@ class PetOverlayService : Service() {
         val h = hIn.coerceIn(16, maxOf(16, sh * 2))
         val x = xIn.coerceIn(-sw, sw * 2)
         val y = yIn.coerceIn(-sh, sh * 2)
-        ui {
-            if (!running) return@ui
-            // 面板打开期间前端算出来的仍是桌宠尺寸，先记下来，等面板关闭时按它还原
-            lastPetRect[0] = x
-            lastPetRect[1] = y
-            lastPetRect[2] = w
-            lastPetRect[3] = h
-            if (fullscreenPanel) return@ui
-            val nx = Math.round(x * d0)
-            val ny = Math.round(y * d0)
-            val nw = Math.round(w * d0)
-            val nh = Math.round(h * d0)
-            if (params.x == nx && params.y == ny && params.width == nw && params.height == nh) {
-                return@ui
-            }
-            params.x = nx
-            params.y = ny
-            params.width = nw
-            params.height = nh
-            try {
-                wm.updateViewLayout(web, params)
-            } catch (e: Exception) {
-                // 忽略
-            }
+        // 桥线程只更新几何字段并排一个 main post（scheduleLayoutUpdate），不再 ui{} 叠一层
+        synchronized(this) {
+            if (!running) return
+            // 面板打开期间前端算出来的仍是桌宠画布尺寸，先记下来，等面板关闭时按它还原
+            canvasX = x
+            canvasY = y
+            canvasW = w
+            canvasH = h
+            if (fullscreenPanel) return
+            rebuildTouchRegionLocked()
+            scheduleLayoutUpdate()
         }
     }
 
@@ -376,19 +604,8 @@ class PetOverlayService : Service() {
         ui {
             if (!running) return@ui
             petHidden = !show
-            if (!fullscreenPanel) {
-                params.flags = if (show) petFlags()
-                else petFlags() or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            }
-            val visible = show && !imeAutoHidden && !panelOverlayHidden
-            web.visibility = if (visible) View.VISIBLE else View.GONE
-            if (!fullscreenPanel) {
-                try {
-                    wm.updateViewLayout(web, params)
-                } catch (e: Exception) {
-                    // 忽略
-                }
-            }
+            if (show) imeAutoHidden = false
+            applyOverlayVisibility()
         }
     }
 
@@ -401,27 +618,20 @@ class PetOverlayService : Service() {
                 return@ui
             }
             fullscreenPanel = open
-            val d = resources.displayMetrics.density
+            panelOverlayHidden = false
             if (open) {
-                params.width = WindowManager.LayoutParams.MATCH_PARENT
-                params.height = WindowManager.LayoutParams.MATCH_PARENT
-                params.x = 0
-                params.y = 0
                 // 面板需要可触摸、可聚焦（输入框、滚动），去掉 NOT_FOCUSABLE / NOT_TOUCH_MODAL；
                 // 同时去掉 LAYOUT_NO_LIMITS，让整页落在状态栏以下，标题栏不会被状态栏压住
                 params.flags = 0
             } else {
                 // 关键修复：面板关闭必须还原成桌宠尺寸和常规标志，
                 // 否则整屏的不可见窗口会把所有触摸事件吃掉，导致无法滑动、无法切换应用
-                params.width = (lastPetRect[2] * d).toInt()
-                params.height = (lastPetRect[3] * d).toInt()
-                params.x = (lastPetRect[0] * d).toInt()
-                params.y = (lastPetRect[1] * d).toInt()
                 params.flags = if (petHidden) petFlags() or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 else petFlags()
             }
             try {
-                wm.updateViewLayout(web, params)
+                applyGeometryOnMain()
+                applyOverlayVisibility()
                 web.requestApplyInsets()
                 applyImeState()
             } catch (e: Exception) {
@@ -454,7 +664,13 @@ class PetOverlayService : Service() {
         // 用户主动退出：记下状态，打开 APP 首页时不自动复活
         getSharedPreferences("pet", Context.MODE_PRIVATE)
             .edit().putBoolean("user_closed", true).apply()
+        // 「退出」语义是退出整个程序，不只是停掉悬浮服务：
+        // 设置页是独立 Activity、首页也还存活，只 stopSelf 会留下一个还在运行的壳。
+        // 先走正常 onDestroy 释放悬浮窗，再结束进程，所有 Activity 随进程一起退出。
         stopSelf()
+        main.postDelayed({
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }, 200L)
     }
 
     companion object {

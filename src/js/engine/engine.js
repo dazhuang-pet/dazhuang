@@ -2267,6 +2267,46 @@ export class Engine {
     return frameIdx >= startIdx && frameIdx <= launchIdx;
   }
 
+  /** 所有动作帧不透明像素的并集包围盒（相对画布 CW×CH 的 0~1 比例）。
+   *  用于安卓静态窗口裁切：换动作/换帧窗口尺寸不变，避免画面弹跳 */
+  unionContentBox() {
+    if (this._unionBoxFrames === this.actionFrames) return this._unionBox;
+    const cols = 64, rows = 76;
+    if (!this._unionSmall) {
+      this._unionSmall = makeCanvas(cols, rows);
+      this._unionSmallCtx = this._unionSmall.getContext('2d', { willReadFrequently: true });
+    }
+    const sx = this._unionSmallCtx;
+    let minC = cols, minR = rows, maxC = -1, maxR = -1;
+    for (const frames of this.actionFrames.values()) {
+      for (const f of frames) {
+        if (!f || !f.canvas) continue;
+        sx.clearRect(0, 0, cols, rows);
+        sx.drawImage(f.canvas, 0, 0, this.CW, this.CH, 0, 0, cols, rows);
+        const d = sx.getImageData(0, 0, cols, rows).data;
+        for (let r = 0; r < rows; r++) {
+          const base = r * cols;
+          for (let c = 0; c < cols; c++) {
+            if (d[(base + c) * 4 + 3] > 24) {
+              if (c < minC) minC = c;
+              if (c > maxC) maxC = c;
+              if (r < minR) minR = r;
+              if (r > maxR) maxR = r;
+            }
+          }
+        }
+      }
+    }
+    this._unionBoxFrames = this.actionFrames;
+    this._unionBox = maxC >= 0 ? {
+      x: minC / cols,
+      y: minR / rows,
+      w: (maxC + 1 - minC) / cols,
+      h: (maxR + 1 - minR) / rows
+    } : null;
+    return this._unionBox;
+  }
+
   hitMask(cols = 144, rows = 216) {
     if (!this._stageRendered) {
       if (this._lastMaskObj) return this._lastMaskObj;
@@ -2346,6 +2386,12 @@ export class Engine {
     if (lx < 0 || ly < 0 || lx >= rect.width || ly >= rect.height) return false;
     const mask = this._lastMaskObj || this.hitMask(144, 216);
     if (!mask || !mask.w || !mask.h || !mask.data || !mask.data.length) return true;
+    // 掩码全空 = 人像还没真正画出来（切角色/首帧瞬间）：不能据此把点击全拒掉
+    let anyOpaque = false;
+    for (let i = 0; i < mask.data.length; i++) {
+      if (mask.data[i]) { anyOpaque = true; break; }
+    }
+    if (!anyOpaque) return true;
     const gx = clamp(Math.floor((lx / rect.width) * mask.w), 0, mask.w - 1);
     const gy = clamp(Math.floor((ly / rect.height) * mask.h), 0, mask.h - 1);
     return mask.data[gy * mask.w + gx] === 1;

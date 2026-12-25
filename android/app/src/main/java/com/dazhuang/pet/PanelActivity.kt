@@ -134,7 +134,14 @@ class PanelActivity : Activity() {
     override fun onDestroy() {
         super.onDestroy()
         bridgeRef = null
-        try { web.destroy() } catch (_: Exception) {}
+        try {
+            // WebView 仍挂在窗口上时直接 destroy 会残留/抛错，先摘下来再销毁
+            (web.parent as? android.view.ViewGroup)?.removeView(web)
+            web.stopLoading()
+            web.destroy()
+        } catch (_: Exception) {
+            // WebView 未初始化或已销毁：忽略
+        }
     }
 
     companion object {
