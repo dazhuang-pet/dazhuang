@@ -371,6 +371,14 @@ export const bridge = {
     }
   },
 
+  // 安卓：原生像素级 TouchableRegion 是否可用（不可用时前端回退紧缩窗口防挡点击）
+  isTouchRegionActive() {
+    if (hasAndroid && window.PetBridge && window.PetBridge.isTouchRegionActive) {
+      try { return !!window.PetBridge.isTouchRegionActive(); } catch (_) { return false; }
+    }
+    return false;
+  },
+
   // 安卓：静态裁切矩形（相对画布左上角，逻辑 dp），窗口收缩到人物并集范围，透明留白不挡点击
   setCropRect(x, y, w, h) {
     if (hasAndroid && window.PetBridge && window.PetBridge.setCropRect) {

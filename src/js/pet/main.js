@@ -15,7 +15,7 @@ import { applyInstCollidePatch } from '../shared/inst_collide.js';
 import { remindStartGate, pickDueReminder } from '../shared/remind_logic.js';
 import { perfModeOn, perfBusy, perfTickDelayMs, perfRenderInterval, perfPollInterval } from '../shared/perf_mode.js';
 import { devOverlayOn, devOverlayRects, drawDevOverlay } from '../shared/dev_overlay.js';
-import { androidCropRect, unionBoxes, cropExpandActive } from '../shared/android_crop.js';
+import { CROP_MARGIN, visibleBoxRect, unionBoxes } from '../shared/android_crop.js';
 
 // 只有桌面端常驻旋转留白；移动端每帧扩窗会让悬浮窗在拖拽中抖动、偏离手指
 engine._onDragSpinPadSync = () => { if (bridge.isDesktop()) syncDragSpinPad(true); };
@@ -23,13 +23,14 @@ engine._onDragSpinPadSync = () => { if (bridge.isDesktop()) syncDragSpinPad(true
 // 从根源消除 DWM 与 WebView2 异步合成导致的左上移位消失、松手右下瞬移裁切
 if (bridge.isDesktop()) engine.alwaysSpinPad = true;
 
-// ---------- 安卓透明区域穿透：裁切窗口到当前动作可见像素包围盒 ----------
-// 与开发者模式绿框同源（actionContentBox）同映射，红框只比绿框多少量边距；
-// 窗口位置/画布偏移由原生 setCropRect 同帧补偿，人物视觉位置不变。
-// 气泡/音符/举牌/粒子/特效活跃临时扩到画布顶，结束收缩；混合过渡取前后动作并集盒；
-// 拖拽/台球滑动期间取当前+拎起/飞行/落地动作并集盒扩窗（interact.40：旧冻结裁切
-// 导致切到拎起动作后人物超出旧绿框被切），松手/停下后收缩回当前动作；
-// 异常回退整窗一轮，下一轮自动重试收缩，绝不闪退。
+// ---------- 安卓透明区域穿透：静态裁切窗口到全部动作帧可见像素并集包围盒 ----------
+// 与 v2.3.0-5 一致：只在换缩放/换皮肤/换角色（帧表重建）时变窗口矩形，
+// 换动作/换帧/拖拽/抛飞全程窗口尺寸与位置不动；否则每次改裁切都要 resize/move 悬浮窗，
+// 原生重排与 WebView 重绘不同步，人物会剧烈抖动（interact.39 按当前动作绿框裁切即根因）。
+// 窗口保持可触摸：Android 12+ 会限制"可穿透点击"悬浮窗的不透明度（≤0.8），
+// 设 FLAG_NOT_TOUCHABLE 会被系统压成半透明、人物透字；透明区穿透交给 TouchableRegion。
+// 异常回退整窗一轮，下一轮自动重试，绝不闪退。
+// currentVisibleBox 仅用于开发者模式绿框（当前动作可见范围可视化），不参与裁切。
 function currentVisibleBox() {
   let box = engine.actionContentBox ? engine.actionContentBox() : null;
   if (!engine.actionContentBox) return box;
@@ -44,8 +45,7 @@ function currentVisibleBox() {
   }
   return box;
 }
-// 动作切换瞬间立即重算裁切（拖拽起手/松手/滑动停下），不等 0.15s 轮询，
-// 避免新动作先被旧裁切切掉一截。画布原点 S.x/S.y 不动，原生同帧补偿。
+// 角色/缩放变化后立即重算裁切；动作切换/拖拽时调用为幂等空操作（结果不变）。
 export function updateAndroidCropNow() {
   if (!bridge.isAndroid() || !S.ready || S.hidden) return;
   S.cropAt = now();
@@ -56,7 +56,17 @@ function computeAndroidCrop() {
     if (!bridge.isAndroid() || !S.ready || S.hidden || S.ring || S.ringOpening || S.peek) return null;
     const lay = layoutNow();
     if (lay.padL || lay.padR || lay.padT || lay.padB) return null;
-    return androidCropRect({ lay, box: currentVisibleBox(), expand: cropExpandActive(engine, S.remind) });
+    // 静态并集盒：所有动作帧可见像素并集，动作切换/帧切换/拖拽/抛飞都不改窗口矩形，
+    // 窗口保持可触摸（不透明），透明区穿透由原生 TouchableRegion 按命中掩膜像素级负责。
+    const box = engine.unionContentBox ? engine.unionContentBox() : null;
+    const v = visibleBoxRect(lay, box);
+    if (!v) return null;
+    const x = Math.max(0, Math.floor(v.x) - CROP_MARGIN);
+    const x2 = Math.min(lay.W, Math.ceil(v.x + v.w) + CROP_MARGIN);
+    const y = 0; // 顶部留出画布内气泡/音符/举牌空间，特效出现时不扩窗
+    const y2 = Math.min(lay.H, Math.ceil(v.y + v.h) + CROP_MARGIN);
+    if (x2 - x < 1 || y2 - y < 1) return null;
+    return { x, y, w: x2 - x, h: y2 - y };
   } catch (e) {
     return null;
   }
@@ -1673,9 +1683,9 @@ export function tickInner(tIn) {
     }
   }
 
-  // 安卓：裁切窗口到当前动作可见范围（绿框+边距），换动作随之收缩/扩张。
-  // 拖拽/台球滑动期间也跟随（并集盒扩窗，interact.40）：画布原点恒定、
-  // 原生 params+平移同帧补偿，改裁切不挪人物；冻结反而切掉拎起动作。
+  // 安卓：静态并集裁切（全部动作帧可见像素并集，顶部留到画布顶）。
+  // 动作切换/帧切换/拖拽/抛飞不改变裁切结果，applyCrop 字段相同直接跳过，
+  // 窗口尺寸位置保持稳定，避免原生重排与 WebView 重绘不同步造成抖动。
   if (bridge.isAndroid() && S.ready && !S.hidden
     && !S.ring && !S.ringOpening && t - (S.cropAt || 0) > perfPollInterval(_perf.on, _perf.busy, 0.15)) {
     S.cropAt = t;

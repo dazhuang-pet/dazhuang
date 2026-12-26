@@ -58,9 +58,20 @@ export function drawDevOverlay(ctx, rects, scale = 1) {
   const s = fin(scale) && scale > 0 ? scale : 1;
   const w = rects.window;
   const v = rects.visible;
+  // 可见框与窗口的交集：红底/斜纹只铺在"窗口内、可见框外"，人物本体不被半透明色覆盖
+  let vv = null;
+  if (v) {
+    const x0 = Math.max(w.x, v.x), y0 = Math.max(w.y, v.y);
+    const x1 = Math.min(w.x + w.w, v.x + v.w), y1 = Math.min(w.y + w.h, v.y + v.h);
+    if (x1 > x0 && y1 > y0) vv = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
   ctx.save();
   ctx.scale(s, s);
-  // 窗口覆盖：半透明红底 + 红斜纹（透明但挡点击的区域一眼可见）
+  // 窗口覆盖：半透明红底 + 红斜纹，只画在可见框外的挡点击区域（evenodd 挖空人物本体）
+  ctx.beginPath();
+  ctx.rect(w.x, w.y, w.w, w.h);
+  if (vv) ctx.rect(vv.x, vv.y, vv.w, vv.h);
+  ctx.clip('evenodd');
   ctx.fillStyle = 'rgba(255,48,48,0.16)';
   ctx.fillRect(w.x, w.y, w.w, w.h);
   ctx.beginPath();
@@ -78,10 +89,8 @@ export function drawDevOverlay(ctx, rects, scale = 1) {
   ctx.restore();
   ctx.save();
   ctx.scale(s, s);
-  // 可见像素包围盒：绿底压住斜纹 + 绿框
+  // 可见像素包围盒：只描边不填充，人物本体保持原色不被染绿
   if (v) {
-    ctx.fillStyle = 'rgba(0,200,120,0.18)';
-    ctx.fillRect(v.x, v.y, v.w, v.h);
     ctx.strokeStyle = '#00c878';
     ctx.lineWidth = 2;
     ctx.strokeRect(v.x + 1, v.y + 1, Math.max(1, v.w - 2), Math.max(1, v.h - 2));

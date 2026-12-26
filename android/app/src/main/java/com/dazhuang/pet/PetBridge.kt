@@ -32,7 +32,7 @@ class PetBridge(
 ) {
 
     companion object {
-        const val VERSION = "3.0.0-0-Dev.60"
+        const val VERSION = "3.0.0-62"
         // 在线更新地址固定内置，不再暴露给用户配置
         const val UPDATE_URL = "https://kejiruanku.cc.cd/dazhuang/latest.json"
 
@@ -155,6 +155,11 @@ class PetBridge(
     fun setHitMask(w: Int, h: Int, cells: String) {
         if (ctx is PetOverlayService) ctx.setHitMask(w, h, cells)
     }
+
+    /** 像素级 TouchableRegion 是否生效；false 时前端回退紧缩窗口裁切 */
+    @JavascriptInterface
+    fun isTouchRegionActive(): Boolean =
+        (ctx as? PetOverlayService)?.isTouchRegionActive() ?: false
 
     /** 安卓：静态裁切矩形（相对画布左上角，逻辑 dp），窗口收缩到人物范围，透明留白不挡点击 */
     @JavascriptInterface

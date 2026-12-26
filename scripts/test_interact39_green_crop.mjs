@@ -42,16 +42,32 @@ for (const bad of [null, {}, { x: NaN, y: 0, w: 1, h: 1 }, { x: 0, y: 0, w: 0, h
 eq(androidCropRect({ lay: null, box }), null, '无布局null');
 eq(androidCropRect(), null, '无参null');
 
-// 接线：当前动作盒+混合并集+异常回退+拖拽抛飞冻结+开发者模式同源
+// 接线：静态并集裁切（同 v2.3.0-5，动作/帧切换与拖拽永不改窗口矩形，杜绝抖动）；
+// 窗口保持可触摸（设 FLAG_NOT_TOUCHABLE 会被 Android 12+ 压成 0.8 不透明度、人物透字）；
+// 透明区穿透交给 TouchableRegion，隐藏 API 不可用时退回整窗可触摸。
 const main = readFileSync(new URL('../src/js/pet/main.js', import.meta.url), 'utf8');
-ok('当前动作盒裁切', main.includes('androidCropRect({ lay, box: currentVisibleBox(), expand: cropExpandActive(engine, S.remind) })'));
+ok('静态并集裁切接线', main.includes('engine.unionContentBox ? engine.unionContentBox() : null')
+  && main.includes('visibleBoxRect(lay, box)'));
 ok('混合并集prevAct', main.includes('unionBoxes(box, engine.actionContentBox(engine.prevAct))'));
-ok('不用全动作并集裁切', !main.includes('unionContentBox'));
+{
+  const cropFn = main.slice(main.indexOf('function computeAndroidCrop()'), main.indexOf('function applyCrop'));
+  ok('裁切不随当前动作/帧切换变化', !cropFn.includes('currentVisibleBox') && !cropFn.includes('actionContentBox'));
+  ok('裁切不随拖拽/抛飞/特效扩缩', !cropFn.includes('dragging') && !cropFn.includes('phys')
+    && !cropFn.includes('expand') && !cropFn.includes('cropExpandActive'));
+  ok('静态裁切顶部到画布顶', cropFn.includes('const y = 0;'));
+}
 ok('异常回退整窗重试', /computeAndroidCrop\(\) \{\s*try \{[\s\S]*?\} catch \(e\) \{\s*return null;/.test(main));
-ok('拖拽跟随扩窗(interact.40取代冻结)', main.includes('applyCrop(computeAndroidCrop())') && main.includes('updateAndroidCropNow'));
+ok('拖拽幂等裁切', main.includes('applyCrop(computeAndroidCrop())') && main.includes('updateAndroidCropNow'));
 ok('绿框同源currentVisibleBox', main.includes('try { _box = currentVisibleBox(); }'));
+const bridgeSrc = readFileSync(new URL('../src/js/bridge.js', import.meta.url), 'utf8');
+ok('桥接TouchableRegion能力查询', bridgeSrc.includes('isTouchRegionActive()'));
 const svc = readFileSync(new URL('../android/app/src/main/java/com/dazhuang/pet/PetOverlayService.kt', import.meta.url), 'utf8');
+ok('原生暴露TouchableRegion能力', svc.includes('fun isTouchRegionActive(): Boolean = touchRegionApi'));
 ok('原生同帧补偿位置', svc.includes('params.x = kotlin.math.round((canvasX + cropX) * d).toInt()')
   && svc.includes('web.translationX = -kotlin.math.round(cropX * d).toFloat()')
   && svc.includes('web.translationY = -kotlin.math.round(cropY * d).toFloat()'));
+ok('视觉窗可见时可触摸(不透明优先)', svc.includes('if (petHidden) f = f or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE')
+  && !svc.includes('if (petHidden || useTouchWindow())'));
+ok('不再挂透明触摸小窗', !svc.includes('setupTouchWindow') && !svc.includes('forwardTouchToWeb') && !svc.includes('maskBBox'));
+ok('隐藏API不可用不把窗口设成不可触摸', !svc.includes('if (!touchRegionApi)'));
 console.log(`test_interact39_green_crop: ${n} passed`);

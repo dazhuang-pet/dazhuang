@@ -378,7 +378,7 @@ export function activateDragMotion(t = now(), cursor = null) {
   const dragAct = engine.resolveBinding('drag');
   // 切换拎起姿态关闭交叉淡入，消除待机与旋转挣扎姿态重影导致的左右闪烁
   if (!S.remind && dragAct) engine.setAction(dragAct, t, { dwell: 1e9, dur: 0 });
-  updateAndroidCropNow(); // 拎起动作确定后立刻按并集盒扩窗，不等轮询、不切人物
+  updateAndroidCropNow(); // 静态并集裁切，拖拽起手不改变窗口尺寸
   // 移动端禁止拖拽旋转外扩：扩窗会让悬浮窗在拖拽中反复改尺寸/位置（实机表现为人物
   // 甩到手指之外、满屏乱跑），与「拖拽全程窗口尺寸不变」的移动端约束冲突
   if (bridge.isDesktop()) syncDragSpinPad(true, cursor ? { cursor } : {});
@@ -762,7 +762,7 @@ export function onPointerUp(e) {
     // 贴边偷看模式：松手后靠近屏幕边就贴边偷看；但已磁吸落座的不再抢——
     // 坐在任务栏上时眼睛离屏幕底很近，不加这个守卫每次落座都会变成底边偷看
     if (wasMoved && !snapped) maybeSnapEdge(false);
-    updateAndroidCropNow(); // 松手落定收缩回当前动作绿框
+    updateAndroidCropNow(); // 静态并集裁切，松手不改窗口尺寸
   }
 }
 

@@ -10057,6 +10057,8 @@
               "ay": 596,
               "flipX": false,
               "flipY": false,
+              "noLegacyRef": true,
+              "proxySize": 768,
               "rot": 0,
               "s": 0.63
             }
@@ -11721,5 +11723,5 @@
       "name": "白内 · 光脚"
     }
   ],
-  "version": "3.0.0-0-Dev.60"
+  "version": "3.0.0-62"
 }
