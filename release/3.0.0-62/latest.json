@@ -1,0 +1,17 @@
+{
+  "version": "3.0.0-62",
+  "notes": "3.0.0-62：移动端恢复完全不透明并回退静态并集裁切（消除抖动）、修复正装黑袜听歌第4帧定位错位",
+  "pub_date": "2026-12-26T03:16:36Z",
+  "platforms": {
+    "windows-x86_64": {
+      "url": "DaZhuang-Setup.exe",
+      "sha256": "cc57901405fcca398cfc5cf3330c73d55c950fa6c4735b1df71311009e70251f",
+      "size": 16696564
+    },
+    "android": {
+      "url": "DaZhuang.apk",
+      "sha256": "6eefe2564e3100564388acba5e448f7f6b495af6acf034ef949c671d8f4a3da4",
+      "size": 14775136
+    }
+  }
+}
